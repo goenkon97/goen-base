@@ -530,6 +530,10 @@ html.cinema,html.cinema body{background:#0B0C0F!important;background-image:none!
 .dw-cache-item .meta{flex:none;font-size:12px;color:var(--ink-soft)}
 .dw-cache-item .del{flex:none;border:0;background:none;color:#6B717B;cursor:pointer;font-size:13px;padding:2px 6px;border-radius:6px}
 .dw-cache-item .del:hover{background:#3B2229;color:#FF8A8A}
+.dw-langs{display:flex;align-items:center;gap:14px;margin-left:18px}
+.dw-langs label{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-soft)}
+.dw-langs select{font:inherit;font-size:13px;color:var(--ink);background:#1A1C21;border:1px solid #3A3F48;border-radius:8px;padding:3px 6px}
+@media (max-width:720px){.dw-langs{margin-left:8px;gap:6px}.dw-langs label span{display:none}}
 .dw-ver{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0;font-size:12px}
 .dw-ver .dr-btn{font-size:13px;padding:2px 10px}
 .dw-ver-txt{color:var(--ink-soft);white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -13416,6 +13420,20 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre><ul><li><b>Docker 是什么</
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 L5 8 L10 13"/></svg>基地
     </router-link>
     <span class="bl-title">日剧 · 边看边对照</span>
+    <!-- 左：自动生成字幕时按什么语言听写；右：翻译成什么语言 -->
+    <div class="dw-langs">
+      <label><span>听写语言</span>
+        <select v-model="asrLang" :disabled="gen.busy" aria-label="听写语言">
+          <option value="auto">自动识别</option>
+          <option v-for="(n, c) in langs" :key="c" :value="c">{{ n }}</option>
+        </select>
+      </label>
+      <label><span>翻译成</span>
+        <select :value="aid.tgt" @change="onTgt($event.target.value)" aria-label="翻译成">
+          <option v-for="(n, c) in langs" :key="c" :value="c">{{ n }}</option>
+        </select>
+      </label>
+    </div>
     <!-- 字幕模型版本：显示当前版本，手动检查更新 -->
     <div class="dw-ver">
       <span class="dw-ver-txt" title="自动生成字幕用的模型和引擎版本">模型 {{ ver.revDate }} · 引擎 {{ ver.lib }}</span>
@@ -28855,8 +28873,8 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.43";
-const UPDATED = "2026-12-02 23:30";
+const VERSION = "v3.44";
+const UPDATED = "2026-12-02 23:50";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
 // 激励语录：按"今年第几天"轮换，每天一句（都是自己写的短句）
@@ -30296,15 +30314,38 @@ function drEpNo(name) {
 //       第一次打开"假名"开关时才去下载（约十几 MB），之后浏览器有缓存。
 // 翻译：Chrome 自带的 Translator（本机翻译，免费、不上传）。只有电脑版 Chrome 有，其他浏览器会提示不支持。
 // 两样都只处理"屏幕上看得到的句子"，滚到哪处理到哪，不会一打开就把上千句全算一遍。
+// 支持的语言（代码 → 中文名）。听写、翻译、下拉框都用这一张表
+const DR_LANGS = { ja: "日语", en: "英语", zh: "中文", ko: "韩语", fr: "法语", es: "西班牙语", de: "德语" };
+const DR_WHISPER = { ja: "japanese", en: "english", zh: "chinese", ko: "korean", fr: "french", es: "spanish", de: "german" };   // Whisper 认的语言名
 const drAid = reactive({
-  furi: false, zh: false,                 // 两个开关
+  src: "ja",                              // 当前台词是什么语言（决定要不要显示假名、从什么语言翻译）
+  tgt: "zh",                              // 翻译成什么语言（顶部「翻译成」，默认中文）
+  furi: false, zh: false,                 // 两个开关（zh = 翻译开关，名字沿用以前的）
   furiState: "", zhState: "",             // 状态文字：加载中 / 下载语言包 / 不支持……（空 = 正常）
   furiMap: {}, zhMap: {},                 // 结果缓存：{ 台词原文: 结果 }
   zhFail: false,
   zhReady: false,                         // 翻译器建好了                          // 翻译用不了（浏览器不支持等）：不显示"…"占位
 });
-try { const p = JSON.parse(localStorage.getItem("gk-drama-aid") || "{}"); drAid.furi = !!p.furi; drAid.zh = !!p.zh; } catch (e) {}
-const drSavePref = () => { try { localStorage.setItem("gk-drama-aid", JSON.stringify({ furi: drAid.furi, zh: drAid.zh })); } catch (e) {} };
+try { const p = JSON.parse(localStorage.getItem("gk-drama-aid") || "{}"); drAid.furi = !!p.furi; drAid.zh = !!p.zh; if (DR_LANGS[p.tgt]) drAid.tgt = p.tgt; } catch (e) {}
+const drSavePref = () => { try { localStorage.setItem("gk-drama-aid", JSON.stringify({ furi: drAid.furi, zh: drAid.zh, tgt: drAid.tgt })); } catch (e) {} };
+const drPair = () => drAid.src + ">" + drAid.tgt;          // 当前翻译方向，比如 "en>zh"
+const drTk = (x) => drPair() + "|" + x;                    // 翻译缓存的键：方向 + 原文（同一句英译中、英译日分开存）
+
+// 猜一段文字是什么语言：有假名 → 日语；有韩文 → 韩语；只有汉字 → 中文；
+// 拉丁字母的（英法西德……）交给 Chrome 自带的语言识别器，没有的话就当英语
+async function drGuessLang(text) {
+  const t = String(text || ""); const n = t.length || 1;
+  if ((t.match(/[\u3041-\u30ff]/g) || []).length / n > 0.03) return "ja";
+  if ((t.match(/[\uac00-\ud7af]/g) || []).length / n > 0.1) return "ko";
+  if ((t.match(/[\u4e00-\u9fff]/g) || []).length / n > 0.2) return "zh";
+  try {
+    if ("LanguageDetector" in self && (await LanguageDetector.availability()) === "available") {
+      const r = (await (await LanguageDetector.create()).detect(t.slice(0, 2000)))[0]?.detectedLanguage;
+      if (r && DR_LANGS[r]) return r;
+    }
+  } catch (e) {}
+  return "en";
+}
 
 // ---- 假名部分 ----
 const drHira = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));   // 片假名 → 平假名
@@ -30362,57 +30403,81 @@ function drFuri(x) {
 }
 
 // ---- 翻译部分 ----
-let drTr = null, drTrP = null, drZhQ = [], drZhBusy = false, drZhSaveT = null;
-let drNeedClick = false;                  // 语言包还没下，又不是你亲手点的 → 等你点一下「中文」
-// fromClick = 是不是在你点「中文」按钮的那一下里调用的。
-// Chrome 规定：要下载语言包，必须由"用户亲手点击"直接触发；中间先 await 别的事，这次点击可能就失效了。
+let drTr = null, drTrP = null, drTrPair = "", drZhQ = [], drZhBusy = false, drZhSaveT = null, drZhCacheLoaded = false;
+let drNeedClick = false;                  // 语言包还没下，又不是你亲手点的 → 等你点一下翻译按钮
+// 换了台词语言或翻译目标：旧的翻译器作废，下次按新方向重建
+function drResetTr() { drTr = null; drTrP = null; drTrPair = ""; drAid.zhReady = false; drNeedClick = false; drZhQ = []; drAid.zhState = ""; drAid.zhFail = false; }
+// 改台词语言 / 翻译目标都走这里。fromClick = 是你亲手操作触发的（Chrome 下载语言包需要）
+function drSetLang(src, tgt, fromClick) {
+  const changed = (src && src !== drAid.src) || (tgt && tgt !== drAid.tgt);
+  if (src) drAid.src = src; if (tgt) drAid.tgt = tgt;
+  if (!changed) return;
+  drSavePref(); drResetTr();
+  if (drAid.zh && drAid.src !== drAid.tgt) drLoadTr(!!fromClick).then(() => drSeen.forEach((x) => drNeed(x)));
+}
+// fromClick = 是不是在你亲手点击 / 选择的那一下里调用的。
+// Chrome 规定：要下载语言包，必须由"用户亲手操作"直接触发；中间先 await 别的事，这次操作可能就失效了。
 // 所以点击时直接 create，不先去查 availability。
 function drLoadTr(fromClick) {
-  if (drTrP) return drTrP;
+  const pair = drPair();
+  if (drTrP && drTrPair === pair) return drTrP;
+  if (drAid.src === drAid.tgt) return Promise.resolve(null);   // 台词本身就是目标语言，不用翻
   if (!("Translator" in self)) { drAid.zhFail = true; drAid.zhState = "这个浏览器没有内置翻译，请用电脑版 Chrome 打开"; return Promise.resolve(null); }
   if (!fromClick && drNeedClick) return Promise.resolve(null);
-  const opt = { sourceLanguage: "ja", targetLanguage: "zh" };
+  const S = DR_LANGS[drAid.src] || drAid.src, T = DR_LANGS[drAid.tgt] || drAid.tgt;
+  const opt = { sourceLanguage: drAid.src, targetLanguage: drAid.tgt };
   const mk = () => Translator.create({ ...opt, monitor(m) { m.addEventListener("downloadprogress", (e) => {
-    if (!drTr) drAid.zhState = `正在下载日→中语言包 ${Math.round(e.loaded * 100)}%（第一次可能要几分钟）`;
+    if (!drTr) drAid.zhState = `正在下载${S}→${T}语言包 ${Math.round(e.loaded * 100)}%（第一次可能要几分钟）`;
   }); } });
   drAid.zhFail = false;
   drAid.zhState = "正在准备翻译…";
+  drTrPair = pair;
   // 等太久给个说明，免得以为坏了
-  const slow = setTimeout(() => { if (!drTr && drAid.zh) drAid.zhState = "Chrome 还在下载日→中语言包，第一次可能要几分钟，下完会自动显示中文"; }, 15000);
+  const slow = setTimeout(() => { if (!drTr && drAid.zh) drAid.zhState = `Chrome 还在下载${S}→${T}语言包，第一次可能要几分钟，下完会自动显示翻译`; }, 15000);
   drTrP = (async () => {
     if (!fromClick) {
       const av = await Translator.availability(opt);
-      if (av === "unavailable") throw new Error("Chrome 暂不支持日译中，可以先更新 Chrome");
-      if (av !== "available") {          // 要下载，但这次不是点击触发的：不硬来，提示你点一下
-        drNeedClick = true; drTrP = null; clearTimeout(slow);
-        drAid.zhState = "点一下「中文」按钮，开始下载日→中语言包";
+      if (av === "unavailable") throw new Error(`Chrome 暂不支持${S}译${T}，可以先更新 Chrome`);
+      if (av !== "available") {          // 要下载，但这次不是你亲手操作触发的：不硬来，提示你点一下
+        drNeedClick = true; drTrP = null; drTrPair = ""; clearTimeout(slow);
+        drAid.zhState = `点一下「${T}」按钮，开始下载${S}→${T}语言包`;
         return null;
       }
     }
-    drTr = await mk(); drAid.zhReady = true;
+    const t = await mk();
+    if (drTrPair !== pair) return null;   // 等下载的时候你又换了语言：这个翻译器作废
+    drTr = t; drAid.zhReady = true;
     drNeedClick = false; clearTimeout(slow); drAid.zhState = "";
-    try { Object.assign(drAid.zhMap, await drGet("zh-cache")); } catch (e) {}   // 以前翻过的句子直接拿缓存
+    if (!drZhCacheLoaded) {               // 以前翻过的句子直接拿缓存（只读一次）
+      drZhCacheLoaded = true;
+      try {
+        const c = await drGet("zh-cache");
+        // 旧版本的缓存没写方向（那时只有日译中）：补上 "ja>zh|"
+        for (const k in c) drAid.zhMap[k.includes("|") && /^[a-z]{2}>[a-z]{2}\|/.test(k) ? k : "ja>zh|" + k] = c[k];
+      } catch (e) {}
+    }
     drSeen.forEach((x) => drNeed(x));    // 准备好了：把屏幕上的句子补翻一遍
     return drTr;
-  })().catch((e) => { clearTimeout(slow); drTrP = null; drAid.zhFail = true; drAid.zhState = "翻译开启失败：" + e.message; return null; });
+  })().catch((e) => { clearTimeout(slow); if (drTrPair === pair) { drTrP = null; drTrPair = ""; drAid.zhFail = true; drAid.zhState = "翻译开启失败：" + e.message; } return null; });
   return drTrP;
 }
 async function drZhRun() {
   if (drZhBusy) return; drZhBusy = true;
   const t = await drLoadTr();
-  while (t && drAid.zh && drZhQ.length) {          // 一句一句翻，排队处理
-    const x = drZhQ.shift(); if (drAid.zhMap[x]) continue;
-    try { drAid.zhMap[x] = await t.translate(x); } catch (e) { drAid.zhMap[x] = "（翻译失败）"; }
+  while (t && t === drTr && drAid.zh && drZhQ.length) {   // 一句一句翻，排队处理；翻到一半换了方向就停
+    const x = drZhQ.shift(), k = drTk(x); if (drAid.zhMap[k]) continue;
+    try { drAid.zhMap[k] = await t.translate(x); } catch (e) { drAid.zhMap[k] = "（翻译失败）"; }
     clearTimeout(drZhSaveT); drZhSaveT = setTimeout(() => drPut({ ...drAid.zhMap }, "zh-cache").catch(() => {}), 1500);   // 翻完歇一下再存，下次不用重翻
   }
   drZhBusy = false;
+  if (drZhQ.length && drTr && drAid.zh) drZhRun();   // 换方向后又有新句子排队：接着翻
 }
 // 排进翻译队列。已经在队里也要叫一下 drZhRun：翻译器之前没准备好时，队伍会停着，等准备好了要重新开动
-function drZh(x) { if (drAid.zhMap[x]) return; if (!drZhQ.includes(x)) drZhQ.push(x); drZhRun(); }
+function drZh(x) { if (drAid.zhMap[drTk(x)] || drAid.src === drAid.tgt) return; if (!drZhQ.includes(x)) drZhQ.push(x); drZhRun(); }
 
 // ---- 只处理看得到的句子：每个 <dr-text> 进入屏幕附近时自己报名 ----
 const drSeen = new Map();   // 元素 → 台词原文（当前在屏幕附近的）
-const drNeed = (x) => { if (drAid.furi) drFuri(x); if (drAid.zh) drZh(x); };
+const drNeed = (x) => { if (drAid.furi && drAid.src === "ja") drFuri(x); if (drAid.zh) drZh(x); };   // 假名只给日语台词算
 const drObs = new IntersectionObserver((list) => list.forEach((en) => {
   const x = en.target.__drx; if (en.isIntersecting) { drSeen.set(en.target, x); drNeed(x); } else drSeen.delete(en.target);
 }), { rootMargin: "400px 0px" });
@@ -30422,18 +30487,19 @@ watch(() => [drAid.furi, drAid.zh], () => { drSavePref(); if (!drAid.zh) drZhQ =
 // <dr-text :x="台词" :marks="搜索高亮切片">：显示一句台词，按开关加上假名和中文
 const DrText = {
   props: { x: String, marks: Array },
-  template: `<span class="dr-tx" ref="el"><template v-if="aid.furi && aid.furiMap[x]"><template v-for="(p, j) in aid.furiMap[x]" :key="j"><ruby v-if="p.r">{{ p.s }}<rt>{{ p.r }}</rt></ruby><template v-else>{{ p.s }}</template></template></template><template v-else-if="marks"><template v-for="(p, j) in marks" :key="j"><mark v-if="p.m">{{ p.s }}</mark><template v-else>{{ p.s }}</template></template></template><template v-else>{{ x }}</template><small v-if="aid.zh && (aid.zhMap[x] || aid.zhReady)" class="dr-zh">{{ aid.zhMap[x] || '翻译中…' }}</small></span>`,
+  template: `<span class="dr-tx" ref="el"><template v-if="aid.furi && aid.src === 'ja' && aid.furiMap[x]"><template v-for="(p, j) in aid.furiMap[x]" :key="j"><ruby v-if="p.r">{{ p.s }}<rt>{{ p.r }}</rt></ruby><template v-else>{{ p.s }}</template></template></template><template v-else-if="marks"><template v-for="(p, j) in marks" :key="j"><mark v-if="p.m">{{ p.s }}</mark><template v-else>{{ p.s }}</template></template></template><template v-else>{{ x }}</template><small v-if="aid.zh && aid.src !== aid.tgt && (aid.zhMap[tk] || aid.zhReady)" class="dr-zh">{{ aid.zhMap[tk] || '翻译中…' }}</small></span>`,
   setup(props) {
     const el = ref(null);
     onMounted(() => { el.value.__drx = props.x; drObs.observe(el.value); });
     watch(() => props.x, (x) => { if (el.value) { el.value.__drx = x; if (drSeen.has(el.value)) { drSeen.set(el.value, x); drNeed(x); } } });
     onUnmounted(() => { if (el.value) { drObs.unobserve(el.value); drSeen.delete(el.value); } });
-    return { el, aid: drAid };
+    const tk = computed(() => drAid.src + ">" + drAid.tgt + "|" + props.x);   // 这一句在当前翻译方向下的缓存键
+    return { el, aid: drAid, tk };
   },
 };
 // 开关按钮（两个页面都用）：<dr-aid-btns>
 const DrAidBtns = {
-  template: `<span class="dr-aid"><button type="button" class="dr-btn" :class="{ on: aid.furi }" @click="aid.furi = !aid.furi">假名</button><button type="button" class="dr-btn" :class="{ on: aid.zh }" @click="toggleZh">中文</button></span>`,
+  template: `<span class="dr-aid"><button v-if="aid.src === 'ja'" type="button" class="dr-btn" :class="{ on: aid.furi }" @click="aid.furi = !aid.furi">假名</button><button v-if="aid.src !== aid.tgt" type="button" class="dr-btn" :class="{ on: aid.zh }" @click="toggleZh">{{ langs[aid.tgt] }}</button></span>`,
   setup() {
     // 打开中文：不管之前开没开，只要翻译器还没好，就趁这一下点击去建（这样 Chrome 才允许下载语言包）
     const toggleZh = () => {
@@ -30442,7 +30508,7 @@ const DrAidBtns = {
       drAid.zh = turnOn;
       if (turnOn && !drTr) drLoadTr(true).then(() => drSeen.forEach((x) => drNeed(x)));
     };
-    return { aid: drAid, toggleZh };
+    return { aid: drAid, toggleZh, langs: DR_LANGS };
   },
 };
 
@@ -30494,7 +30560,9 @@ self.onmessage = async (e) => {
       self.postMessage({ type: "ready" });
     } else if (m.type === "run") {
       // 一段不超过 30 秒的声音 → 带时间的几小句
-      const out = await asr(m.audio, { language: "japanese", task: "transcribe", return_timestamps: true });
+      const opt = { task: "transcribe", return_timestamps: true };
+      if (m.lang) opt.language = m.lang;     // 指定语言就按它听；不指定（自动识别）就让 Whisper 自己判断
+      const out = await asr(m.audio, opt);
       self.postMessage({ type: "done", id: m.id, chunks: out.chunks || [{ timestamp: [0, null], text: out.text }] });
     }
   } catch (err) { self.postMessage({ type: "error", id: m.id, msg: String((err && err.message) || err) }); }
@@ -30558,6 +30626,11 @@ const DramaWatch = {
     let curFile = null;               // 当前视频文件本身（自动生成字幕时要读它的声音）
     // 自动生成字幕的状态：busy 正在做 / msg 进度文字 / pct 进度条百分比
     const gen = reactive({ busy: false, msg: "", pct: 0, note: "" });
+    // 顶部「听写语言」：auto = 自动识别；记在浏览器里，下次打开还是这个
+    const asrLang = ref((() => { try { const v = localStorage.getItem("gk-asr-lang"); return v && (v === "auto" || DR_LANGS[v]) ? v : "auto"; } catch (e) { return "auto"; } })());
+    watch(asrLang, (v) => { try { localStorage.setItem("gk-asr-lang", v); } catch (e) {} });
+    // 顶部「翻译成」：这是你亲手选的，可以直接触发下载语言包
+    const onTgt = (v) => drSetLang(null, v, true);
 
     // 缓存里所有台词（按最近保存的排在前面）：每份用"文件名"区分，不按集数，不同的剧不会撞在一起
     const eps = computed(() => Object.keys(store.value)
@@ -30627,19 +30700,36 @@ const DramaWatch = {
           await ask({ type: "load", model: cfg.model, rev: cfg.rev, device: cfg.device, dtype: cfg.dtype }, "ready");
           drPurgeOldModels();             // 新版本加载好了，顺手删掉旧版本的模型文件
         }
-        // ③④ 一段一段听写
+        // 听写语言：顶部选了具体语言就用它；选"自动识别"就先听开头几段有人说话的地方，猜出语言后锁定整集
+        let lang = asrLang.value === "auto" ? "" : asrLang.value;
+        if (!lang) {
+          gen.msg = "正在识别是什么语言…";
+          let sample = "", p = 0, got = 0;
+          while (p < pcm.length && got < 3 && p < 600 * 16000 && !stopFlag) {   // 最多看开头 10 分钟里的 3 段
+            const e = drCutAt(pcm, p);
+            if (drRms(pcm, p, e) > 0.01) {                    // 要够响，确定是有人在说话的段落
+              const d = await ask({ type: "run", id: 0, audio: pcm.slice(p, e) }, "done");
+              sample += " " + d.chunks.map((c) => c.text).join(" "); got++;
+            }
+            p = e;
+          }
+          lang = await drGuessLang(sample);
+          gen.note = `自动识别为：${DR_LANGS[lang] || lang}。认错了的话，在顶部「听写语言」里手动选，再重新生成。`;
+        }
+        drSetLang(lang);                  // 右边的假名按钮、翻译方向跟着变
+        // ③④ 一段一段听写（整集都按同一种语言，避免某段被认成别的语言）
         const out = []; const t0 = performance.now(); let pos = 0, n = 0;
         ep.value = key;
         while (pos < pcm.length && !stopFlag) {
           const end = drCutAt(pcm, pos), off = pos / 16000;
           if (drRms(pcm, pos, end) > 0.004) {                 // 整段几乎没声音就跳过（Whisper 遇到静音容易瞎编）
-            const d = await ask({ type: "run", id: ++n, audio: pcm.slice(pos, end) }, "done");
+            const d = await ask({ type: "run", id: ++n, audio: pcm.slice(pos, end), lang: DR_WHISPER[lang] || lang }, "done");
             for (const c of d.chunks) {
               const x = (c.text || "").trim(), s = off + (c.timestamp?.[0] ?? 0);
               if (!x || (out.length && out[out.length - 1].x === x)) continue;   // 空的、和上一句一样的不要
               out.push({ t: drHms(s), s: Math.round(s * 100) / 100, x });
             }
-            store.value = { ...store.value, [key]: { name: key, auto: true, at: Date.now(), lines: [...out] } };   // 边转边显示
+            store.value = { ...store.value, [key]: { name: key, auto: true, lang, at: Date.now(), lines: [...out] } };   // 边转边显示
             if (n % 10 === 0) drPut(JSON.parse(JSON.stringify(store.value))).catch(() => {});                  // 每 10 段存一次，中途关掉也不白转
           }
           pos = end;
@@ -30713,7 +30803,8 @@ const DramaWatch = {
       for (const f of files) {
         if (!/\.srt$/i.test(f.name)) continue;
         const k = fileKey(f);            // srt 文件名当名字
-        next[k] = { name: k, at: Date.now(), lines: drParse(await f.text()) };
+        const ls = drParse(await f.text());
+        next[k] = { name: k, at: Date.now(), lang: await drGuessLang(ls.slice(0, 60).map((l) => l.x).join(" ")), lines: ls };   // 顺手认一下是什么语言
         ep.value = k;                    // 导入的那份直接显示出来
       }
       store.value = next;
@@ -30783,7 +30874,13 @@ const DramaWatch = {
       else if (k === "a") jumpLine(-1); else if (k === "d") jumpLine(1); else if (k === "s") replay();
     }
 
-    watch(ep, () => { active.value = -1; loopAt = -1; q.value = ""; if (vid.value) onTime(); });
+    watch(ep, async () => {
+      active.value = -1; loopAt = -1; q.value = ""; if (vid.value) onTime();
+      const it = store.value[ep.value]; if (!it) return;
+      // 旧的台词没记语言：现猜一个并记下来
+      if (!it.lang) { it.lang = await drGuessLang((it.lines || []).slice(0, 60).map((l) => l.x).join(" ")); drPut(JSON.parse(JSON.stringify(store.value))).catch(() => {}); }
+      drSetLang(it.lang);
+    });
     // 「已缓存台词」列表：点一项就用它；点列表外面就收起
     const useCache = (k) => { ep.value = k; showCache.value = false; };
     const closeCache = (e) => { if (!e.target.closest?.(".dw-cache")) showCache.value = false; };
@@ -30829,7 +30926,7 @@ const DramaWatch = {
     onUnmounted(() => { window.removeEventListener("keydown", onKey); document.removeEventListener("click", closeCache); document.documentElement.classList.remove("cinema"); if (src.value) URL.revokeObjectURL(src.value); stopGen(); });
     return { ep, eps, lines, src, err, over, vid, list, vfile, sfile, active, loop, q, hc, hits, hitSet,
              pickVideo, pickSrt, onDrop, onErr, onTime, touched, seek, jumpLine, replay, nextHit, aid: drAid,
-             gen, autoGen, stopGen, exportSrt, ver, isDefault, checkUpd, doUpd, resetVer, showCache, useCache, delCache, fmtDate, fmtSize, usage, delModel };
+             gen, autoGen, stopGen, exportSrt, ver, isDefault, checkUpd, doUpd, resetVer, showCache, useCache, delCache, fmtDate, fmtSize, usage, delModel, asrLang, onTgt, langs: DR_LANGS };
   },
 };
 
