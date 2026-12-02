@@ -519,6 +519,10 @@ html.cinema,html.cinema body{background:#0B0C0F!important;background-image:none!
 .dw-cache{position:relative}
 .dw-cache-list{position:absolute;left:0;bottom:calc(100% + 6px);z-index:30;width:min(420px,86vw);max-height:50vh;overflow-y:auto;
   background:#15171C;border:1px solid #3A3F48;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.6);padding:4px}
+.dw-usage{padding:10px 12px 8px;margin-bottom:4px;border-bottom:1px solid #262A31;font-size:13px;color:var(--ink);display:flex;flex-direction:column;gap:4px}
+.dw-usage b{color:var(--accent,#F2C14E);font-weight:600}
+.dw-usage .row{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--ink-soft)}
+.dw-usage .dr-btn{font-size:12px;padding:1px 8px}
 .dw-cache-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;cursor:pointer;color:var(--ink)}
 .dw-cache-item:hover{background:#22252C}
 .dw-cache-item.cur{background:#1E1B12;box-shadow:inset 3px 0 0 var(--accent,#F2C14E)}
@@ -13445,10 +13449,20 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre><ul><li><b>Docker 是什么</
         <div class="dw-cache">
           <button class="dr-btn" type="button" :class="{ on: showCache }" @click="showCache = !showCache">已缓存台词 ({{ eps.length }}) ▾</button>
           <div v-if="showCache" class="dw-cache-list">
+            <!-- 总览：这个网站在浏览器里一共占了多少空间 -->
+            <div class="dw-usage" v-if="usage.ok">
+              <div>本网站共占用 <b>{{ fmtSize(usage.total) }}</b><span v-if="usage.quota"> · 浏览器允许最多 {{ fmtSize(usage.quota) }}</span></div>
+              <div v-if="usage.model >= 0" class="row">
+                <span>字幕模型 {{ fmtSize(usage.model) }}</span>
+                <button v-if="usage.model > 1e6" type="button" class="dr-btn" @click.stop="delModel">删除模型</button>
+              </div>
+              <div v-if="usage.data >= 0" class="row"><span>台词 + 翻译缓存 {{ fmtSize(usage.data) }}</span></div>
+              <div class="dw-tip">假名词典另存在浏览器的普通缓存里，不算在这里</div>
+            </div>
             <p v-if="!eps.length" class="dw-tip" style="padding:10px">还没有缓存的台词。自动生成或「+ 字幕」导入后会出现在这里。</p>
             <div v-for="e in eps" :key="e.key" class="dw-cache-item" :class="{ cur: e.key === ep }" @click="useCache(e.key)">
               <span class="nm" :title="e.label">{{ e.label }}</span>
-              <span class="meta">{{ e.n }} 句{{ e.at ? ' · ' + fmtDate(e.at) : '' }}</span>
+              <span class="meta">{{ e.n }} 句 · {{ fmtSize(e.size) }}{{ e.at ? ' · ' + fmtDate(e.at) : '' }}</span>
               <button type="button" class="del" @click.stop="delCache(e.key)" aria-label="删除这份台词">✕</button>
             </div>
           </div>
@@ -28841,8 +28855,8 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.41";
-const UPDATED = "2026-12-02 23:00";
+const VERSION = "v3.42";
+const UPDATED = "2026-12-02 23:15";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
 // 激励语录：按"今年第几天"轮换，每天一句（都是自己写的短句）
@@ -30537,7 +30551,8 @@ const DramaWatch = {
 
     // 缓存里所有台词（按最近保存的排在前面）：每份用"文件名"区分，不按集数，不同的剧不会撞在一起
     const eps = computed(() => Object.keys(store.value)
-      .map((k) => ({ key: k, label: store.value[k].name || k, n: store.value[k].lines?.length || 0, at: store.value[k].at || 0 }))
+      .map((k) => ({ key: k, label: store.value[k].name || k, n: store.value[k].lines?.length || 0, at: store.value[k].at || 0,
+                     size: new TextEncoder().encode(JSON.stringify(store.value[k])).length }))   // 这份台词存成文字后有多少字节
       .sort((a, b) => b.at - a.at || a.label.localeCompare(b.label)));
     const showCache = ref(false);     // 「已缓存台词」列表是否展开
     const fileKey = (f) => f.name.replace(/\.[^.]+$/, "");   // 文件名去掉扩展名，当作这份台词的名字
@@ -30766,7 +30781,31 @@ const DramaWatch = {
       const next = { ...store.value }; delete next[k];
       store.value = next; if (ep.value === k) ep.value = "";
       try { await drPut(JSON.parse(JSON.stringify(next))); } catch (e) {}
+      refreshUsage();
     }
+    // 字节 → 好读的大小
+    const fmtSize = (b) => b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
+    // 这个网站在浏览器里一共占了多少：浏览器自己会统计（navigator.storage.estimate），Chrome 还会按种类拆开
+    //   caches = 下载下来的模型文件；indexedDB = 台词、翻译缓存
+    const usage = reactive({ total: 0, model: 0, data: 0, quota: 0, ok: false });
+    async function refreshUsage() {
+      try {
+        const e = await navigator.storage.estimate();
+        usage.total = e.usage || 0; usage.quota = e.quota || 0;
+        usage.model = e.usageDetails?.caches ?? -1;          // Safari 不给分类数据，就显示 -1 表示不知道
+        usage.data = e.usageDetails?.indexedDB ?? -1;
+        usage.ok = true;
+      } catch (err) { usage.ok = false; }
+    }
+    // 删掉下载的字幕模型（约 1.5GB）。台词不受影响；下次自动生成字幕时会重新下载
+    async function delModel() {
+      if (gen.busy) return alert("正在生成字幕，等它转完再删");
+      if (!confirm("删除下载的字幕模型？台词不会受影响，下次点「自动生成字幕」会重新下载（约 1.5GB）。")) return;
+      if (wk) { wk.terminate(); wk = null; wkModel = ""; }
+      try { await caches.delete("transformers-cache"); } catch (err) {}
+      refreshUsage();
+    }
+    watch(showCache, (open) => { if (open) refreshUsage(); });   // 每次打开列表都重新算一遍
     const fmtDate = (t) => t ? new Date(t).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }) : "";
     onMounted(async () => {
       window.addEventListener("keydown", onKey);
@@ -30778,7 +30817,7 @@ const DramaWatch = {
     onUnmounted(() => { window.removeEventListener("keydown", onKey); document.removeEventListener("click", closeCache); document.documentElement.classList.remove("cinema"); if (src.value) URL.revokeObjectURL(src.value); stopGen(); });
     return { ep, eps, lines, src, err, over, vid, list, vfile, sfile, active, loop, q, hc, hits, hitSet,
              pickVideo, pickSrt, onDrop, onErr, onTime, touched, seek, jumpLine, replay, nextHit, aid: drAid,
-             gen, autoGen, stopGen, exportSrt, ver, isDefault, checkUpd, doUpd, resetVer, showCache, useCache, delCache, fmtDate };
+             gen, autoGen, stopGen, exportSrt, ver, isDefault, checkUpd, doUpd, resetVer, showCache, useCache, delCache, fmtDate, fmtSize, usage, delModel };
   },
 };
 
