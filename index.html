@@ -516,6 +516,12 @@ html.cinema,html.cinema body{background:#0B0C0F!important;background-image:none!
 .dw-dark .dr-line.on .dr-zh{color:#B9C9DF}
 .dw-dark .dw-empty{color:#646A74}
 .dw-gen{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.dw-ver{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0;font-size:12px}
+.dw-ver .dr-btn{font-size:13px;padding:2px 10px}
+.dw-ver-txt{color:var(--ink-soft);white-space:nowrap;font-variant-numeric:tabular-nums}
+.dw-ver-new{color:var(--accent,#F2C14E);white-space:nowrap}
+.dw-ver-msg{color:var(--ink-soft);white-space:nowrap}
+@media (max-width:720px){.dw-ver-txt,.dw-ver-new,.dw-ver-msg{display:none}.bl-title{font-size:17px}}
 .dw-bar{flex:0 0 160px;height:8px;border-radius:4px;background:#262A31;overflow:hidden}
 .dw-bar i{display:block;height:100%;background:var(--accent,#F2C14E);transition:width .3s}
 /* 看剧对照页：电脑上左视频右台词；手机上视频在上、台词在下 */
@@ -13396,6 +13402,17 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre><ul><li><b>Docker 是什么</
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 L5 8 L10 13"/></svg>基地
     </router-link>
     <span class="bl-title">日剧 · 边看边对照</span>
+    <!-- 字幕模型版本：显示当前版本，手动检查更新 -->
+    <div class="dw-ver">
+      <span class="dw-ver-txt" title="自动生成字幕用的模型和引擎版本">模型 {{ ver.revDate }} · 引擎 {{ ver.lib }}</span>
+      <template v-if="ver.newLib || ver.newRev">
+        <span class="dw-ver-new">有新版本：{{ [ver.newLib && '引擎 ' + ver.newLib, ver.newRev && '模型 ' + ver.newRevDate].filter(Boolean).join('、') }}</span>
+        <button class="dr-btn pri" type="button" @click="doUpd">更新</button>
+      </template>
+      <button v-else class="dr-btn" type="button" :disabled="ver.checking" @click="checkUpd">{{ ver.checking ? '检查中…' : '检查更新' }}</button>
+      <button v-if="!isDefault" class="dr-btn" type="button" @click="resetVer" title="回到默认版本">恢复默认</button>
+      <span v-if="ver.msg" class="dw-ver-msg">{{ ver.msg }}</span>
+    </div>
   </header>
   <div class="dw">
     <!-- 左边：视频 + 控制条 + 当前这句大字 -->
@@ -28806,8 +28823,8 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.38";
-const UPDATED = "2026-12-02 22:30";
+const VERSION = "v3.40";
+const UPDATED = "2026-12-02 22:45";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
 // 激励语录：按"今年第几天"轮换，每天一句（都是自己写的短句）
@@ -30411,9 +30428,17 @@ function drSec(t) {
 //   ③ 把整段声音切成一段段（每段不超过 30 秒，尽量切在安静的地方，不把一句话切两半），逐段听写
 //   ④ 每段的时间加上这段在整集里的起点，拼成整集带时间的台词，边转边显示，存进 IndexedDB
 // 模型第一次要下载（约 1.5GB），之后浏览器会缓存。
-const DR_TFJS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";   // 固定 v3.8.1：v4 预览版在 WebGPU 上 Whisper 时间轴有问题
-const DR_ASR_WORKER = `
-import { pipeline, env } from "${DR_TFJS}";
+// 版本管理：用哪一版工具库（Transformers.js）、哪一版模型文件，存在 localStorage 里。
+// 默认固定在测试过的版本；页面顶部可以"检查更新"，有新版本由你自己决定要不要换。
+// rev = 模型在 Hugging Face 上的版本号（一串 sha，相当于这份模型文件的"指纹"），固定它，模型就不会悄悄变。
+const DR_MODEL_ID = "onnx-community/whisper-large-v3-turbo";
+const DR_ASR_DEFAULT = { lib: "3.8.1", rev: "360ebcde2559d60bb474678be3c1de9ef347d01a", revDate: "2025-03-06" };
+function drAsrCfg() {
+  try { return { ...DR_ASR_DEFAULT, ...JSON.parse(localStorage.getItem("gk-asr") || "{}") }; } catch (e) { return { ...DR_ASR_DEFAULT }; }
+}
+function drAsrSave(c) { try { localStorage.setItem("gk-asr", JSON.stringify({ lib: c.lib, rev: c.rev, revDate: c.revDate })); } catch (e) {} }
+const drAsrWorkerSrc = (lib) => `
+import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@${lib}";
 env.allowLocalModels = false;              // 只从网上（Hugging Face）拿模型，浏览器会缓存
 let asr = null;
 self.onmessage = async (e) => {
@@ -30421,7 +30446,7 @@ self.onmessage = async (e) => {
   try {
     if (m.type === "load") {
       asr = await pipeline("automatic-speech-recognition", m.model, {
-        device: m.device, dtype: m.dtype,
+        device: m.device, dtype: m.dtype, revision: m.rev,   // revision：用哪一版模型文件
         progress_callback: (p) => self.postMessage({ type: "dl", p }),   // 下载进度，一个文件一个文件报
       });
       self.postMessage({ type: "ready" });
@@ -30467,10 +30492,10 @@ function drRms(pcm, a, b) { let e = 0, n = 0; for (let i = a; i < b; i += 16) { 
 async function drPickModel() {
   const ad = navigator.gpu ? await navigator.gpu.requestAdapter().catch(() => null) : null;
   if (ad && ad.features.has("shader-f16"))
-    return { model: "onnx-community/whisper-large-v3-turbo", device: "webgpu", dtype: { encoder_model: "fp16", decoder_model_merged: "q4f16" }, size: "约 1.5GB" };
+    return { model: DR_MODEL_ID, rev: drAsrCfg().rev, device: "webgpu", dtype: { encoder_model: "fp16", decoder_model_merged: "q4f16" }, size: "约 1.5GB" };
   if (ad)
-    return { model: "onnx-community/whisper-large-v3-turbo", device: "webgpu", dtype: { encoder_model: "q4", decoder_model_merged: "q4" }, size: "约 760MB" };
-  return { model: "onnx-community/whisper-base", device: "wasm", dtype: "q8", size: "约 80MB", slow: true };
+    return { model: DR_MODEL_ID, rev: drAsrCfg().rev, device: "webgpu", dtype: { encoder_model: "q4", decoder_model_merged: "q4" }, size: "约 760MB" };
+  return { model: "onnx-community/whisper-base", rev: "main", device: "wasm", dtype: "q8", size: "约 80MB", slow: true };
 }
 
 // ===================== 页面组件：边看边对照（/drama/watch）=====================
@@ -30516,10 +30541,11 @@ const DramaWatch = {
     // 给后台工人发一条消息，等它回一条指定类型的消息
     const ask = (msg, want) => new Promise((ok, bad) => { wkWait = { want, ok, bad }; wk.postMessage(msg, msg.audio ? [msg.audio.buffer] : []); });
     function startWorker(cfg) {
-      if (wk && wkModel === cfg.model + JSON.stringify(cfg.dtype)) return false;   // 模型已经在了，不用重新加载
+      const lib = drAsrCfg().lib, sig = lib + cfg.model + cfg.rev + JSON.stringify(cfg.dtype);   // 版本 + 模型 + 精度，任何一样变了都要重新加载
+      if (wk && wkModel === sig) return false;   // 模型已经在了，不用重新加载
       if (wk) wk.terminate();
-      wk = new Worker(URL.createObjectURL(new Blob([DR_ASR_WORKER], { type: "text/javascript" })), { type: "module" });
-      wkModel = cfg.model + JSON.stringify(cfg.dtype);
+      wk = new Worker(URL.createObjectURL(new Blob([drAsrWorkerSrc(lib)], { type: "text/javascript" })), { type: "module" });
+      wkModel = sig;
       const files = {};                // 每个模型文件下了多少：{ 文件名: [已下, 总共] }
       wk.onmessage = (e) => {
         const d = e.data;
@@ -30552,7 +30578,7 @@ const DramaWatch = {
         if (cfg.slow) gen.note = "这台设备没有 WebGPU，只能用小模型慢慢转，准确度也一般。建议用电脑版 Chrome。";
         if (startWorker(cfg)) {
           gen.msg = `准备模型（${cfg.size}，只有第一次要下载）…`;
-          await ask({ type: "load", model: cfg.model, device: cfg.device, dtype: cfg.dtype }, "ready");
+          await ask({ type: "load", model: cfg.model, rev: cfg.rev, device: cfg.device, dtype: cfg.dtype }, "ready");
         }
         // ③④ 一段一段听写
         const out = []; const t0 = performance.now(); let pos = 0, n = 0;
@@ -30596,6 +30622,43 @@ const DramaWatch = {
       a.download = (/^\d+$/.test(ep.value) ? "ep" + ep.value.padStart(2, "0") : ep.value) + ".srt";
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     }
+
+    // ===== 版本：检查更新 / 更新 / 恢复默认 =====
+    const ver = reactive({ ...drAsrCfg(), checking: false, msg: "", newLib: "", newRev: "", newRevDate: "" });
+    const isDefault = computed(() => ver.lib === DR_ASR_DEFAULT.lib && ver.rev === DR_ASR_DEFAULT.rev);
+    async function checkUpd() {
+      ver.checking = true; ver.msg = ""; ver.newLib = ""; ver.newRev = "";
+      try {
+        // 同时问两个地方：npm（工具库 3.x 里最新的版本号）、Hugging Face（模型最新的版本号和日期）
+        const [lib, mdl] = await Promise.all([
+          fetch("https://data.jsdelivr.com/v1/packages/npm/@huggingface/transformers/resolved?specifier=3").then((r) => r.json()),   // 只看 3.x，不升到有问题的 v4
+          fetch("https://huggingface.co/api/models/" + DR_MODEL_ID).then((r) => r.json()),
+        ]);
+        if (lib.version && lib.version !== ver.lib) ver.newLib = lib.version;
+        if (mdl.sha && mdl.sha !== ver.rev) { ver.newRev = mdl.sha; ver.newRevDate = String(mdl.lastModified || "").slice(0, 10); }
+        ver.msg = ver.newLib || ver.newRev ? "" : "已是最新";
+      } catch (e) { ver.msg = "检查失败，稍后再试"; }
+      ver.checking = false;
+    }
+    // 删掉旧版本模型在浏览器里的缓存（一个版本约 1.5GB，不删会一直占着硬盘）
+    async function dropModelCache(rev) {
+      try {
+        const c = await caches.open("transformers-cache");
+        for (const req of await c.keys()) if (req.url.includes("/" + DR_MODEL_ID + "/resolve/" + rev + "/")) await c.delete(req);
+      } catch (e) {}
+    }
+    async function applyVer(next, why) {
+      if (gen.busy) return alert("正在生成字幕，等它转完再换版本");
+      const modelChanged = next.rev !== ver.rev;
+      if (modelChanged && !confirm(why + "\n换模型要重新下载约 1.5GB，下次点「自动生成字幕」时开始下载。继续吗？")) return;
+      const old = ver.rev;
+      drAsrSave(next); Object.assign(ver, next, { newLib: "", newRev: "", msg: "已切换，下次生成字幕时生效" });
+      if (wk) { wk.terminate(); wk = null; wkModel = ""; }      // 让旧版本的工人下班，下次按新版本重新启动
+      if (modelChanged) dropModelCache(old);
+    }
+    const doUpd = () => applyVer({ lib: ver.newLib || ver.lib, rev: ver.newRev || ver.rev, revDate: ver.newRev ? ver.newRevDate : ver.revDate },
+                                 "更新到新版本：" + [ver.newLib && "引擎 " + ver.newLib, ver.newRev && "模型 " + ver.newRevDate].filter(Boolean).join("、"));
+    const resetVer = () => applyVer({ ...DR_ASR_DEFAULT }, "恢复到默认版本（引擎 " + DR_ASR_DEFAULT.lib + "、模型 " + DR_ASR_DEFAULT.revDate + "）");
 
     // ---- 字幕导入（和台词本存在同一个地方）----
     async function addSrt(files) {
@@ -30683,7 +30746,7 @@ const DramaWatch = {
     onUnmounted(() => { window.removeEventListener("keydown", onKey); document.documentElement.classList.remove("cinema"); if (src.value) URL.revokeObjectURL(src.value); stopGen(); });
     return { ep, eps, lines, src, err, over, vid, list, vfile, sfile, active, loop, q, hc, hits, hitSet,
              pickVideo, pickSrt, onDrop, onErr, onTime, touched, seek, jumpLine, replay, nextHit, aid: drAid,
-             gen, autoGen, stopGen, exportSrt };
+             gen, autoGen, stopGen, exportSrt, ver, isDefault, checkUpd, doUpd, resetVer };
   },
 };
 
