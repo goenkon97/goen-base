@@ -28855,8 +28855,8 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.42";
-const UPDATED = "2026-12-02 23:15";
+const VERSION = "v3.43";
+const UPDATED = "2026-12-02 23:30";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
 // 激励语录：按"今年第几天"轮换，每天一句（都是自己写的短句）
@@ -30468,6 +30468,16 @@ const DR_ASR_DEFAULT = { lib: "3.8.1", rev: "360ebcde2559d60bb474678be3c1de9ef34
 function drAsrCfg() {
   try { return { ...DR_ASR_DEFAULT, ...JSON.parse(localStorage.getItem("gk-asr") || "{}") }; } catch (e) { return { ...DR_ASR_DEFAULT }; }
 }
+// 清理旧模型：浏览器缓存里同一个模型可能存了好几份（比如以前按"最新版 main"存过一份、后来按固定版本号又存一份），
+// 文件名里的 /resolve/版本号/ 不是当前在用的版本，就删掉，只留正在用的那一份
+async function drPurgeOldModels() {
+  try {
+    const keep = "/" + DR_MODEL_ID + "/resolve/" + drAsrCfg().rev + "/";
+    const c = await caches.open("transformers-cache");
+    for (const req of await c.keys())
+      if (req.url.includes("/" + DR_MODEL_ID + "/resolve/") && !req.url.includes(keep)) await c.delete(req);
+  } catch (e) {}
+}
 function drAsrSave(c) { try { localStorage.setItem("gk-asr", JSON.stringify({ lib: c.lib, rev: c.rev, revDate: c.revDate })); } catch (e) {} }
 const drAsrWorkerSrc = (lib) => `
 import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@${lib}";
@@ -30615,6 +30625,7 @@ const DramaWatch = {
         if (startWorker(cfg)) {
           gen.msg = `准备模型（${cfg.size}，只有第一次要下载）…`;
           await ask({ type: "load", model: cfg.model, rev: cfg.rev, device: cfg.device, dtype: cfg.dtype }, "ready");
+          drPurgeOldModels();             // 新版本加载好了，顺手删掉旧版本的模型文件
         }
         // ③④ 一段一段听写
         const out = []; const t0 = performance.now(); let pos = 0, n = 0;
@@ -30813,6 +30824,7 @@ const DramaWatch = {
       try { store.value = await drGet(); } catch (e) {}
       // 打开页面时不自动选任何台词：等你选视频（同名的会自动对上），或从「已缓存台词」里自己挑
       document.addEventListener("click", closeCache);
+      drPurgeOldModels();                 // 打开页面时清掉以前留下的重复模型（之前版本的代码会多存一份）
     });
     onUnmounted(() => { window.removeEventListener("keydown", onKey); document.removeEventListener("click", closeCache); document.documentElement.classList.remove("cinema"); if (src.value) URL.revokeObjectURL(src.value); stopGen(); });
     return { ep, eps, lines, src, err, over, vid, list, vfile, sfile, active, loop, q, hc, hits, hitSet,
