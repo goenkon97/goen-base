@@ -516,6 +516,16 @@ html.cinema,html.cinema body{background:#0B0C0F!important;background-image:none!
 .dw-dark .dr-line.on .dr-zh{color:#B9C9DF}
 .dw-dark .dw-empty{color:#646A74}
 .dw-gen{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.dw-cache{position:relative}
+.dw-cache-list{position:absolute;left:0;bottom:calc(100% + 6px);z-index:30;width:min(420px,86vw);max-height:50vh;overflow-y:auto;
+  background:#15171C;border:1px solid #3A3F48;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.6);padding:4px}
+.dw-cache-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;cursor:pointer;color:var(--ink)}
+.dw-cache-item:hover{background:#22252C}
+.dw-cache-item.cur{background:#1E1B12;box-shadow:inset 3px 0 0 var(--accent,#F2C14E)}
+.dw-cache-item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.dw-cache-item .meta{flex:none;font-size:12px;color:var(--ink-soft)}
+.dw-cache-item .del{flex:none;border:0;background:none;color:#6B717B;cursor:pointer;font-size:13px;padding:2px 6px;border-radius:6px}
+.dw-cache-item .del:hover{background:#3B2229;color:#FF8A8A}
 .dw-ver{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0;font-size:12px}
 .dw-ver .dr-btn{font-size:13px;padding:2px 10px}
 .dw-ver-txt{color:var(--ink-soft);white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -13425,16 +13435,24 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre><ul><li><b>Docker 是什么</
       </div>
       <p v-if="err" class="dw-tip" style="color:var(--red)">{{ err }}</p>
       <div class="dw-ctl">
-        <select v-model="ep" aria-label="选择集数">
-          <option value="" disabled>选台词</option>
-          <option v-for="e in eps" :key="e.key" :value="e.key">{{ e.label }}</option>
-        </select>
         <button class="dr-btn" type="button" @click="vfile.click()">换视频</button>
         <button class="dr-btn" type="button" @click="sfile.click()">+ 字幕</button>
         <button class="dr-btn" type="button" :disabled="!src" @click="jumpLine(-1)" title="快捷键 A">◀ 上一句</button>
         <button class="dr-btn" type="button" :disabled="!src" @click="replay" title="快捷键 S">↺ 重听</button>
         <button class="dr-btn" type="button" :disabled="!src" @click="jumpLine(1)" title="快捷键 D">下一句 ▶</button>
         <label><input type="checkbox" v-model="loop"> 单句循环</label>
+        <!-- 已缓存台词：浏览器里存过的所有台词，点开自己选 -->
+        <div class="dw-cache">
+          <button class="dr-btn" type="button" :class="{ on: showCache }" @click="showCache = !showCache">已缓存台词 ({{ eps.length }}) ▾</button>
+          <div v-if="showCache" class="dw-cache-list">
+            <p v-if="!eps.length" class="dw-tip" style="padding:10px">还没有缓存的台词。自动生成或「+ 字幕」导入后会出现在这里。</p>
+            <div v-for="e in eps" :key="e.key" class="dw-cache-item" :class="{ cur: e.key === ep }" @click="useCache(e.key)">
+              <span class="nm" :title="e.label">{{ e.label }}</span>
+              <span class="meta">{{ e.n }} 句{{ e.at ? ' · ' + fmtDate(e.at) : '' }}</span>
+              <button type="button" class="del" @click.stop="delCache(e.key)" aria-label="删除这份台词">✕</button>
+            </div>
+          </div>
+        </div>
       </div>
       <!-- 自动生成字幕：在你电脑上听写，不上传 -->
       <div class="dw-gen" v-if="src">
@@ -13463,7 +13481,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre><ul><li><b>Docker 是什么</
       <p v-if="aid.furiState || aid.zhState" class="dw-tip" style="padding:4px 10px">{{ aid.furiState }} {{ aid.zhState }}</p>
       <div class="dw-list" ref="list" @wheel="touched" @touchmove="touched">
         <div v-if="!lines.length" class="dw-empty">
-          {{ src ? '点左边「🤖 自动生成字幕」，台词会一句句出现在这里' : (eps.length ? '先在左下角选一集台词' : '先选视频，再自动生成字幕；也可以「+ 字幕」导入 .srt') }}
+          {{ src ? '点左边「🤖 自动生成字幕」，或从「已缓存台词」里选一份' : (eps.length ? '先选视频，再从「已缓存台词」里选一份台词' : '先选视频，再自动生成字幕；也可以「+ 字幕」导入 .srt') }}
         </div>
         <div v-for="(l, i) in lines" :key="i" class="dr-line" :data-i="i" @click="seek(i)"
              :class="{ on: i === active, hit: hitSet.has(i) }">
@@ -28823,8 +28841,8 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.40";
-const UPDATED = "2026-12-02 22:45";
+const VERSION = "v3.41";
+const UPDATED = "2026-12-02 23:00";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
 // 激励语录：按"今年第几天"轮换，每天一句（都是自己写的短句）
@@ -30517,9 +30535,12 @@ const DramaWatch = {
     // 自动生成字幕的状态：busy 正在做 / msg 进度文字 / pct 进度条百分比
     const gen = reactive({ busy: false, msg: "", pct: 0, note: "" });
 
+    // 缓存里所有台词（按最近保存的排在前面）：每份用"文件名"区分，不按集数，不同的剧不会撞在一起
     const eps = computed(() => Object.keys(store.value)
-      .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b))
-      .map((k) => ({ key: k, label: /^\d+$/.test(k) ? `第 ${k} 集` : k })));
+      .map((k) => ({ key: k, label: store.value[k].name || k, n: store.value[k].lines?.length || 0, at: store.value[k].at || 0 }))
+      .sort((a, b) => b.at - a.at || a.label.localeCompare(b.label)));
+    const showCache = ref(false);     // 「已缓存台词」列表是否展开
+    const fileKey = (f) => f.name.replace(/\.[^.]+$/, "");   // 文件名去掉扩展名，当作这份台词的名字
     // 当前这一集的台词，每句补上开始秒数 s（旧数据里没有就从时间字符串算）
     const lines = computed(() => (store.value[ep.value]?.lines || []).map((l) => ({ ...l, s: l.s ?? drSec(l.t) })));
 
@@ -30530,8 +30551,9 @@ const DramaWatch = {
       err.value = ""; active.value = -1;
       src.value = URL.createObjectURL(f);
       curFile = f; gen.note = "";
-      const no = drEpNo(f.name);                         // 按视频文件名自动选对应集数的台词
-      if (no != null && store.value[String(no)]) ep.value = String(no);
+      // 只在"文件名完全一样"时自动选上（就是用这个视频生成过的台词）；其他情况不乱配，由你从「已缓存台词」里选
+      const k = fileKey(f);
+      ep.value = store.value[k] ? k : "";   // 换了别的视频又没有同名台词：右边先清空，免得显示上一部的
     }
     const pickVideo = (e) => { setVideo(e.target.files[0]); e.target.value = ""; };
     const onErr = () => { err.value = "这个视频浏览器放不了（Safari 不支持 mkv）。换 Chrome 打开，或者在终端用 ffmpeg 转成 mp4 再选。"; };
@@ -30563,9 +30585,8 @@ const DramaWatch = {
 
     async function autoGen() {
       if (!curFile || gen.busy) return;
-      const no = drEpNo(curFile.name);
-      const key = no != null ? String(no) : (ep.value || curFile.name.replace(/\.[^.]+$/, ""));   // 存成第几集
-      if (store.value[key]?.lines?.length && !confirm(`第 ${key} 集已经有台词了，重新生成会覆盖掉，继续吗？`)) return;
+      const key = fileKey(curFile);     // 用视频文件名当这份台词的名字
+      if (store.value[key]?.lines?.length && !confirm(`「${key}」已经有台词了，重新生成会覆盖掉，继续吗？`)) return;
       gen.busy = true; stopFlag = false; gen.pct = 0; gen.note = "";
       try { wake = await navigator.wakeLock?.request("screen"); } catch (e) {}   // 转写期间别让屏幕休眠
       try {
@@ -30592,7 +30613,7 @@ const DramaWatch = {
               if (!x || (out.length && out[out.length - 1].x === x)) continue;   // 空的、和上一句一样的不要
               out.push({ t: drHms(s), s: Math.round(s * 100) / 100, x });
             }
-            store.value = { ...store.value, [key]: { name: curFile.name + "（自动生成）", lines: [...out] } };   // 边转边显示
+            store.value = { ...store.value, [key]: { name: key, auto: true, at: Date.now(), lines: [...out] } };   // 边转边显示
             if (n % 10 === 0) drPut(JSON.parse(JSON.stringify(store.value))).catch(() => {});                  // 每 10 段存一次，中途关掉也不白转
           }
           pos = end;
@@ -30619,7 +30640,7 @@ const DramaWatch = {
       const txt = L.map((l, i) => `${i + 1}\n${drSrtTime(l.s)} --> ${drSrtTime(Math.min(L[i + 1]?.s ?? l.s + 4, l.s + 6))}\n${l.x}\n`).join("\n");
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([txt], { type: "text/plain" }));
-      a.download = (/^\d+$/.test(ep.value) ? "ep" + ep.value.padStart(2, "0") : ep.value) + ".srt";
+      a.download = (store.value[ep.value]?.name || ep.value).replace(/\.srt$/i, "") + ".srt";
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     }
 
@@ -30665,11 +30686,11 @@ const DramaWatch = {
       const next = { ...store.value };
       for (const f of files) {
         if (!/\.srt$/i.test(f.name)) continue;
-        const no = drEpNo(f.name);
-        next[no != null ? String(no) : f.name.replace(/\.srt$/i, "")] = { name: f.name, lines: drParse(await f.text()) };
+        const k = fileKey(f);            // srt 文件名当名字
+        next[k] = { name: k, at: Date.now(), lines: drParse(await f.text()) };
+        ep.value = k;                    // 导入的那份直接显示出来
       }
       store.value = next;
-      if (!ep.value && eps.value.length) ep.value = eps.value[0].key;
       try { await drPut(JSON.parse(JSON.stringify(next))); } catch (e) {}
     }
     const pickSrt = (e) => { addSrt([...e.target.files]); e.target.value = ""; };
@@ -30737,16 +30758,27 @@ const DramaWatch = {
     }
 
     watch(ep, () => { active.value = -1; loopAt = -1; q.value = ""; if (vid.value) onTime(); });
+    // 「已缓存台词」列表：点一项就用它；点列表外面就收起
+    const useCache = (k) => { ep.value = k; showCache.value = false; };
+    const closeCache = (e) => { if (!e.target.closest?.(".dw-cache")) showCache.value = false; };
+    async function delCache(k) {
+      if (!confirm(`删除缓存的台词「${store.value[k]?.name || k}」？删了要重新生成或导入。`)) return;
+      const next = { ...store.value }; delete next[k];
+      store.value = next; if (ep.value === k) ep.value = "";
+      try { await drPut(JSON.parse(JSON.stringify(next))); } catch (e) {}
+    }
+    const fmtDate = (t) => t ? new Date(t).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }) : "";
     onMounted(async () => {
       window.addEventListener("keydown", onKey);
       document.documentElement.classList.add("cinema");   // 整个网页底色也换成黑，避免边缘露出浅色
       try { store.value = await drGet(); } catch (e) {}
-      if (!ep.value && eps.value.length) ep.value = eps.value[0].key;
+      // 打开页面时不自动选任何台词：等你选视频（同名的会自动对上），或从「已缓存台词」里自己挑
+      document.addEventListener("click", closeCache);
     });
-    onUnmounted(() => { window.removeEventListener("keydown", onKey); document.documentElement.classList.remove("cinema"); if (src.value) URL.revokeObjectURL(src.value); stopGen(); });
+    onUnmounted(() => { window.removeEventListener("keydown", onKey); document.removeEventListener("click", closeCache); document.documentElement.classList.remove("cinema"); if (src.value) URL.revokeObjectURL(src.value); stopGen(); });
     return { ep, eps, lines, src, err, over, vid, list, vfile, sfile, active, loop, q, hc, hits, hitSet,
              pickVideo, pickSrt, onDrop, onErr, onTime, touched, seek, jumpLine, replay, nextHit, aid: drAid,
-             gen, autoGen, stopGen, exportSrt, ver, isDefault, checkUpd, doUpd, resetVer };
+             gen, autoGen, stopGen, exportSrt, ver, isDefault, checkUpd, doUpd, resetVer, showCache, useCache, delCache, fmtDate };
   },
 };
 
