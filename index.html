@@ -28848,8 +28848,8 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.34";
-const UPDATED = "2026-12-02 19:15";
+const VERSION = "v3.35";
+const UPDATED = "2026-12-02 19:30";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
 // 激励语录：按"今年第几天"轮换，每天一句（都是自己写的短句）
@@ -30364,7 +30364,8 @@ const drAid = reactive({
   furi: false, zh: false,                 // 两个开关
   furiState: "", zhState: "",             // 状态文字：加载中 / 下载语言包 / 不支持……（空 = 正常）
   furiMap: {}, zhMap: {},                 // 结果缓存：{ 台词原文: 结果 }
-  zhFail: false,                          // 翻译用不了（浏览器不支持等）：不显示"…"占位
+  zhFail: false,
+  zhReady: false,                         // 翻译器建好了                          // 翻译用不了（浏览器不支持等）：不显示"…"占位
 });
 try { const p = JSON.parse(localStorage.getItem("gk-drama-aid") || "{}"); drAid.furi = !!p.furi; drAid.zh = !!p.zh; } catch (e) {}
 const drSavePref = () => { try { localStorage.setItem("gk-drama-aid", JSON.stringify({ furi: drAid.furi, zh: drAid.zh })); } catch (e) {} };
@@ -30426,19 +30427,38 @@ function drFuri(x) {
 
 // ---- 翻译部分 ----
 let drTr = null, drTrP = null, drZhQ = [], drZhBusy = false, drZhSaveT = null;
-function drLoadTr() {
+let drNeedClick = false;                  // 语言包还没下，又不是你亲手点的 → 等你点一下「中文」
+// fromClick = 是不是在你点「中文」按钮的那一下里调用的。
+// Chrome 规定：要下载语言包，必须由"用户亲手点击"直接触发；中间先 await 别的事，这次点击可能就失效了。
+// 所以点击时直接 create，不先去查 availability。
+function drLoadTr(fromClick) {
   if (drTrP) return drTrP;
+  if (!("Translator" in self)) { drAid.zhFail = true; drAid.zhState = "这个浏览器没有内置翻译，请用电脑版 Chrome 打开"; return Promise.resolve(null); }
+  if (!fromClick && drNeedClick) return Promise.resolve(null);
+  const opt = { sourceLanguage: "ja", targetLanguage: "zh" };
+  const mk = () => Translator.create({ ...opt, monitor(m) { m.addEventListener("downloadprogress", (e) => {
+    if (!drTr) drAid.zhState = `正在下载日→中语言包 ${Math.round(e.loaded * 100)}%（第一次可能要几分钟）`;
+  }); } });
+  drAid.zhFail = false;
+  drAid.zhState = "正在准备翻译…";
+  // 等太久给个说明，免得以为坏了
+  const slow = setTimeout(() => { if (!drTr && drAid.zh) drAid.zhState = "Chrome 还在下载日→中语言包，第一次可能要几分钟，下完会自动显示中文"; }, 15000);
   drTrP = (async () => {
-    if (!("Translator" in self)) { drAid.zhFail = true; drAid.zhState = "这个浏览器没有内置翻译，请用电脑版 Chrome 打开"; return null; }
-    const opt = { sourceLanguage: "ja", targetLanguage: "zh" };
-    const av = await Translator.availability(opt);
-    if (av === "unavailable") { drAid.zhFail = true; drAid.zhState = "Chrome 暂不支持日译中，可以先更新 Chrome"; return null; }
-    if (av !== "available") drAid.zhState = "正在下载日→中语言包…";
-    drTr = await Translator.create({ ...opt, monitor(m) { m.addEventListener("downloadprogress", (e) => { if (!drTr) drAid.zhState = `正在下载日→中语言包 ${Math.round(e.loaded * 100)}%`; }); } });
-    drAid.zhState = "";
+    if (!fromClick) {
+      const av = await Translator.availability(opt);
+      if (av === "unavailable") throw new Error("Chrome 暂不支持日译中，可以先更新 Chrome");
+      if (av !== "available") {          // 要下载，但这次不是点击触发的：不硬来，提示你点一下
+        drNeedClick = true; drTrP = null; clearTimeout(slow);
+        drAid.zhState = "点一下「中文」按钮，开始下载日→中语言包";
+        return null;
+      }
+    }
+    drTr = await mk(); drAid.zhReady = true;
+    drNeedClick = false; clearTimeout(slow); drAid.zhState = "";
     try { Object.assign(drAid.zhMap, await drGet("zh-cache")); } catch (e) {}   // 以前翻过的句子直接拿缓存
+    drSeen.forEach((x) => drNeed(x));    // 准备好了：把屏幕上的句子补翻一遍
     return drTr;
-  })().catch((e) => { drTrP = null; drAid.zhFail = true; drAid.zhState = "翻译开启失败：" + e.message; return null; });
+  })().catch((e) => { clearTimeout(slow); drTrP = null; drAid.zhFail = true; drAid.zhState = "翻译开启失败：" + e.message; return null; });
   return drTrP;
 }
 async function drZhRun() {
@@ -30451,7 +30471,8 @@ async function drZhRun() {
   }
   drZhBusy = false;
 }
-function drZh(x) { if (!drAid.zhMap[x] && !drZhQ.includes(x)) { drZhQ.push(x); drZhRun(); } }
+// 排进翻译队列。已经在队里也要叫一下 drZhRun：翻译器之前没准备好时，队伍会停着，等准备好了要重新开动
+function drZh(x) { if (drAid.zhMap[x]) return; if (!drZhQ.includes(x)) drZhQ.push(x); drZhRun(); }
 
 // ---- 只处理看得到的句子：每个 <dr-text> 进入屏幕附近时自己报名 ----
 const drSeen = new Map();   // 元素 → 台词原文（当前在屏幕附近的）
@@ -30465,7 +30486,7 @@ watch(() => [drAid.furi, drAid.zh], () => { drSavePref(); if (!drAid.zh) drZhQ =
 // <dr-text :x="台词" :marks="搜索高亮切片">：显示一句台词，按开关加上假名和中文
 const DrText = {
   props: { x: String, marks: Array },
-  template: `<span class="dr-tx" ref="el"><template v-if="aid.furi && aid.furiMap[x]"><template v-for="(p, j) in aid.furiMap[x]" :key="j"><ruby v-if="p.r">{{ p.s }}<rt>{{ p.r }}</rt></ruby><template v-else>{{ p.s }}</template></template></template><template v-else-if="marks"><template v-for="(p, j) in marks" :key="j"><mark v-if="p.m">{{ p.s }}</mark><template v-else>{{ p.s }}</template></template></template><template v-else>{{ x }}</template><small v-if="aid.zh && (aid.zhMap[x] || !aid.zhFail)" class="dr-zh">{{ aid.zhMap[x] || '…' }}</small></span>`,
+  template: `<span class="dr-tx" ref="el"><template v-if="aid.furi && aid.furiMap[x]"><template v-for="(p, j) in aid.furiMap[x]" :key="j"><ruby v-if="p.r">{{ p.s }}<rt>{{ p.r }}</rt></ruby><template v-else>{{ p.s }}</template></template></template><template v-else-if="marks"><template v-for="(p, j) in marks" :key="j"><mark v-if="p.m">{{ p.s }}</mark><template v-else>{{ p.s }}</template></template></template><template v-else>{{ x }}</template><small v-if="aid.zh && (aid.zhMap[x] || aid.zhReady)" class="dr-zh">{{ aid.zhMap[x] || '翻译中…' }}</small></span>`,
   setup(props) {
     const el = ref(null);
     onMounted(() => { el.value.__drx = props.x; drObs.observe(el.value); });
@@ -30476,8 +30497,17 @@ const DrText = {
 };
 // 开关按钮（两个页面都用）：<dr-aid-btns>
 const DrAidBtns = {
-  template: `<span class="dr-aid"><button type="button" class="dr-btn" :class="{ on: aid.furi }" @click="aid.furi = !aid.furi">假名</button><button type="button" class="dr-btn" :class="{ on: aid.zh }" @click="aid.zh = !aid.zh">中文</button></span>`,
-  setup() { return { aid: drAid }; },
+  template: `<span class="dr-aid"><button type="button" class="dr-btn" :class="{ on: aid.furi }" @click="aid.furi = !aid.furi">假名</button><button type="button" class="dr-btn" :class="{ on: aid.zh }" @click="toggleZh">中文</button></span>`,
+  setup() {
+    // 打开中文：不管之前开没开，只要翻译器还没好，就趁这一下点击去建（这样 Chrome 才允许下载语言包）
+    const toggleZh = () => {
+      // 已经开着、并且翻译器已经好了或正在准备 → 这一下是"关掉"；否则（关着 / 等你点击下载 / 上次失败）→ 打开并开始准备
+      const turnOn = !(drAid.zh && (drTr || drTrP));
+      drAid.zh = turnOn;
+      if (turnOn && !drTr) drLoadTr(true).then(() => drSeen.forEach((x) => drNeed(x)));
+    };
+    return { aid: drAid, toggleZh };
+  },
 };
 
 // ===================== 日剧板块：目录页（/drama）=====================
