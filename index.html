@@ -518,13 +518,6 @@ html.cinema,html.cinema body{background:#0B0C0F!important;background-image:none!
 .dw-gen{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .dw-bar{flex:0 0 160px;height:8px;border-radius:4px;background:#262A31;overflow:hidden}
 .dw-bar i{display:block;height:100%;background:var(--accent,#F2C14E);transition:width .3s}
-/* 日剧板块目录页：两张大卡片（台词本 / 看剧对照） */
-.dr-idx{max-width:760px;width:100%;margin:0 auto;box-sizing:border-box;padding:24px 16px 60px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
-.dr-card{display:block;color:var(--ink);text-decoration:none;padding:20px;border:2.5px solid var(--ink);border-radius:18px;background:var(--card);
-  box-shadow:5px 5px 0 var(--shadow,var(--pink));transition:transform .12s}
-.dr-card:hover{transform:translate(-2px,-2px)}
-.dr-card h2{margin:0 0 6px;font-family:var(--hand);font-weight:400;font-size:24px}
-.dr-card p{margin:0;color:var(--ink-soft);font-size:14px;line-height:1.6}
 /* 看剧对照页：电脑上左视频右台词；手机上视频在上、台词在下 */
 .dw{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:16px;padding:14px 16px;box-sizing:border-box;
   height:calc(100dvh - var(--bar-h) - env(safe-area-inset-top,0px));max-width:1500px;width:100%;margin:0 auto}
@@ -553,12 +546,7 @@ html.cinema,html.cinema body{background:#0B0C0F!important;background-image:none!
   .dw-now{display:none}
   .dw-drop{flex:none;min-height:160px}
 }
-/* ===================== 日剧台词本（/drama/script）===================== */
-/* 页面分三块：顶部吸顶的工具栏（搜索 + 集数按钮）、空状态的导入框、一行一句的台词列表 */
-.dr-tools{position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--bar-h));z-index:15;background:var(--paper);
-  border-bottom:2px dashed var(--dot);padding:10px max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px));
-  display:flex;flex-direction:column;gap:8px}
-.dr-row{display:flex;align-items:center;gap:8px;max-width:860px;width:100%;margin:0 auto;box-sizing:border-box}
+/* ===================== 日剧：台词行、按钮、搜索框（看剧页在用）===================== */
 .dr-search{flex:1;min-width:0;font:16px/1.4 inherit;font-family:inherit;color:var(--ink);background:var(--card);padding:8px 12px;
   border:2px solid var(--ink);border-radius:12px;outline:none}
 .dr-search:focus{box-shadow:3px 3px 0 var(--ink)}
@@ -568,20 +556,6 @@ html.cinema,html.cinema body{background:#0B0C0F!important;background-image:none!
 .dr-btn:hover,.dr-btn:focus-visible{background:var(--yellow);outline:none}
 .dr-btn:disabled{opacity:.4;cursor:default;background:var(--card)}
 .dr-btn.pri{background:var(--pink)}
-.dr-eps{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 4px}
-.dr-eps::-webkit-scrollbar{display:none}
-.dr-eps button{flex:none;font-family:var(--hand);font-size:15px;color:var(--ink);background:var(--card);cursor:pointer;padding:0 10px;
-  border:2px solid var(--ink);border-radius:14px 5px 14px 5px}
-.dr-eps button:hover{background:var(--yellow)}
-.dr-body{max-width:860px;width:100%;margin:0 auto;box-sizing:border-box;padding:12px 16px 80px}
-.dr-empty{margin:28px auto 0;max-width:560px;text-align:center;padding:28px 20px;border:2.5px dashed var(--ink);border-radius:18px;background:var(--card)}
-.dr-empty.over{background:var(--yellow)}
-.dr-empty h2{margin:0 0 8px;font-family:var(--hand);font-weight:400;font-size:24px}
-.dr-empty p{margin:6px 0;color:var(--ink-soft);font-size:14px}
-.dr-ep{scroll-margin-top:calc(var(--bar-h) + 120px)}
-.dr-ep>h2{display:inline-block;margin:22px 0 8px;font-family:var(--hand);font-weight:400;font-size:22px;padding:0 14px;
-  border:2.5px solid var(--ink);border-radius:255px 18px 225px 18px/18px 225px 18px 255px;background:var(--pink)}
-.dr-ep>h2 small{font-size:14px;color:var(--ink-soft);margin-left:6px}
 .dr-line{display:flex;gap:12px;align-items:baseline;padding:7px 10px;border-radius:10px;scroll-margin-top:calc(var(--bar-h) + 140px)}
 .dr-line+.dr-line{border-top:1px dashed var(--dot)}
 .dr-line time{flex:none;font:12px/1.6 ui-monospace,Menlo,monospace;color:var(--ink-soft);font-variant-numeric:tabular-nums}
@@ -589,7 +563,6 @@ html.cinema,html.cinema body{background:#0B0C0F!important;background-image:none!
 .dr-line.hit{background:color-mix(in srgb,var(--yellow) 45%,transparent)}
 .dr-line.cur{background:var(--yellow);box-shadow:inset 0 0 0 2px var(--ink)}
 .dr-line mark{background:var(--pink);color:inherit;border-radius:3px;padding:0 1px}
-.dr-note{margin:30px 0 0;font-size:12px;color:var(--ink-soft);text-align:center}
 @media (max-width:420px){.dr-line{flex-direction:column;gap:0}.dr-line span{font-size:16px}}
 .sx-sec{display:flex;flex-direction:column;gap:10px;margin-top:18px;scroll-margin-top:calc(var(--bar-h) + 64px)}
 .sx-sec>h2{align-self:flex-start;display:flex;align-items:center;margin:0;font-family:var(--hand);font-weight:400;font-size:26px;padding:0 14px;
@@ -13415,93 +13388,14 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre><ul><li><b>Docker 是什么</
 <div class="sx"><div class="sx-wrap"><div class="sx-chips"><span class="sx-chip">暂定版 · 2026-11-01</span><span class="sx-chip">全栈 → 云 → 出海</span><span class="sx-chip">随时回来改</span></div><h1 class="sx-h1">未来路线</h1><p class="sx-intro">从现在到出海的整体规划：先成为能独立把系统做到上线的全栈工程师，在日本工作的头几年把<b>云和部署</b>挖深、积累一个行业的业务、把雅思考到 7 分；然后走三条路之一出海：<b>A 直接找工作</b>（德国 IT 蓝卡不看学历）、<b>B 边工作边线上专升本</b>、<b>C 一年制硕士拿毕业工签</b>。目标国家的货币兑人民币至少 1:5。</p><nav class="sx-nav plan-nav" aria-label="章节"><button type="button" @click="go('plan-now')">① 现在 → 找到第一份工作</button><button type="button" @click="go('plan-work')">② 工作的头 1～2 年</button><button type="button" @click="go('plan-abroad')">③ 出海：三条路</button><button type="button" @click="go('plan-edge')">让自己更稀缺</button><button type="button" @click="go('plan-money')">钱：第一个 100 万人民币</button><button type="button" @click="go('plan-review')">定期回来看</button></nav><div v-pre><section class="sx-sec" id="plan-now"><h2>① 现在 → 找到第一份工作</h2><p class="sx-desc">这一阶段只做一件事：让自己成为「能独立把系统做到上线」的全栈工程师。</p><div class="sx-grid sx-grid-1"><figure class="sx-fig"><svg viewBox="0 0 640 210" role="img" aria-label="路线图：现在到找到工作 → 工作头一两年 → 出海"><g filter="url(#sxwob)"><path d="M20 150 C 120 150, 140 110, 220 110 S 340 70, 420 70 S 560 40, 620 40" class="sx-s sx-dash"/><rect x="14" y="120" width="180" height="70" rx="10" class="sx-s" fill="var(--blue)"/><rect x="222" y="80" width="190" height="76" rx="10" class="sx-s" fill="var(--yellow)"/><rect x="440" y="30" width="186" height="80" rx="10" class="sx-s" fill="var(--mint)"/><circle cx="104" cy="112" r="7" class="sx-s" fill="var(--card)"/><circle cx="317" cy="72" r="7" class="sx-s" fill="var(--card)"/><path d="M533 30 V8" class="sx-s"/><rect x="533" y="8" width="26" height="14" rx="3" class="sx-s" fill="var(--pink)"/></g><text x="104.0" y="153.0" text-anchor="middle" font-size="12.5" font-weight="700">① 现在 → 第一份工作</text><text x="104.0" y="170.0" text-anchor="middle" font-size="10.5" class="sx-sub">全栈 + 部署 + 三个项目上线</text><text x="317.0" y="116.0" text-anchor="middle" font-size="12.5" font-weight="700">② 工作头 1～2 年</text><text x="317.0" y="133.0" text-anchor="middle" font-size="10.5" class="sx-sub">深挖云 · 积累业务 · 雅思 7</text><text x="533.0" y="68.0" text-anchor="middle" font-size="12.5" font-weight="700">③ 出海</text><text x="533.0" y="85.0" text-anchor="middle" font-size="10.5" class="sx-sub">德国 / 荷兰 / 爱尔兰</text><text x="320" y="204" text-anchor="middle" font-size="11" class="sx-good">每一步都让下一步的选择变多，没有一步是白走的</text></svg><figcaption>不是一条必须一口气走完的路，而是三个阶段：前一个阶段的成果，就是后一个阶段的入场券。</figcaption></figure><article class="sx-item sx-wide" id="plan-now-1"><h3><code>全栈打扎实</code></h3><p class="sx-what">前端已经有实务经验，补上后端（Java + Spring、Node）、数据库、计算机底层原理。重点不是背 API，而是能讲清楚「一个请求从点击到存进数据库」的全过程。</p><p class="sx-when"><b>怎么算完成</b>不看笔记，能给别人讲清楚收藏功能的完整链路；能看懂并评审 AI 写的后端代码</p></article><article class="sx-item sx-wide" id="plan-now-2"><h3><code>三个项目都上线</code></h3><p class="sx-what">雅思站、日语站接上后端（登录 + 收藏），排班系统做完前后端并部署成能直接打开的网址。每个项目配一份清楚的 README：做什么、架构图、技术选型的理由、遇到的难点。</p><p class="sx-when"><b>怎么算完成</b>三个线上地址 + 三份 README + 一个能直接登录的测试账号</p></article><article class="sx-item sx-wide" id="plan-now-3"><h3><code>学会部署</code></h3><p class="sx-what">Docker、云平台、自动部署（CI/CD）。这一步同时是下一阶段「云方向」的起点。</p><p class="sx-tip"><b>为什么</b>会部署的全栈，比只会写代码的全栈稀缺得多；面试时也能拿出「我的项目每次提交都自动上线」这种证据。</p></article></div></section><section class="sx-sec" id="plan-work"><h2>② 工作的头 1～2 年</h2><p class="sx-desc">在公司里把「宽度」变成「宽度 + 一个深度」，同时把出海要用的东西准备好。</p><div class="sx-grid sx-grid-1"><article class="sx-item sx-wide" id="plan-work-1"><h3><code>深挖方向：云和部署</code></h3><p class="sx-what">在三个方向（云部署 / 数据 / 安全）里先选云：和全栈衔接最自然，需求大，AWS 认证在日本企业认可度高，去哪个国家都通用。数据作为第二选择；安全门槛最高，以后再说。</p><p class="sx-when"><b>怎么算完成</b>在团队里成为「部署、线上环境出问题就找他」的人；考下 AWS 的一个认证</p></article><article class="sx-item sx-wide" id="plan-work-2"><h3><code>积累一个行业的业务</code></h3><p class="sx-what">从排班系统开始：餐饮、零售这类中小企业的排班、预约、库存、订单系统。懂业务的工程师比只懂技术的少得多。</p></article><article class="sx-item sx-wide" id="plan-work-3"><h3><code>英语：雅思 7.0 + 用英语工作</code></h3><p class="sx-what">找到工作后再集中准备雅思，目标总分 7.0。优先考虑东京的外资公司或国际化团队：以后找海外工作更容易，有的公司还能内部调动到海外。</p><p class="sx-tip"><b>为什么</b>雅思成绩在加拿大、澳大利亚的移民打分里权重很高；去欧洲找英语岗位也要用到。</p></article></div></section><section class="sx-sec" id="plan-abroad"><h2>③ 出海：三条路</h2><p class="sx-desc">目标是汇率兑人民币至少 1:5 的发达国家。按「大专学历 + 几年经验」的现实条件排了优先级。</p><div class="sx-grid sx-grid-1"><figure class="sx-fig"><svg viewBox="0 0 640 230" role="img" aria-label="出海三条路：A 直接找工作，B 先补本科再找，C 读一年硕士拿毕业工签"><g filter="url(#sxwob)"><rect x="14" y="86" width="140" height="60" rx="10" class="sx-s" fill="var(--yellow)"/><path d="M154 104 C 200 104, 210 40, 248 40" class="sx-s" marker-end="url(#sxah)"/><path d="M154 116 h92" class="sx-s" marker-end="url(#sxah)"/><path d="M154 128 C 200 128, 210 192, 248 192" class="sx-s" marker-end="url(#sxah)"/><rect x="250" y="12" width="180" height="56" rx="10" class="sx-s" fill="var(--mint)"/><rect x="250" y="88" width="180" height="56" rx="10" class="sx-s" fill="var(--blue)"/><rect x="250" y="164" width="180" height="56" rx="10" class="sx-s" fill="var(--lilac)"/><path d="M430 40 C 470 40, 480 100, 500 110" class="sx-s" marker-end="url(#sxah)"/><path d="M430 116 h68" class="sx-s" marker-end="url(#sxah)"/><path d="M430 192 C 470 192, 480 132, 500 122" class="sx-s sx-dash" marker-end="url(#sxah)"/><rect x="500" y="86" width="126" height="60" rx="10" class="sx-s" fill="var(--pink)"/></g><text x="84.0" y="114.0" text-anchor="middle" font-size="13" font-weight="700">在日本工作 3 年+</text><text x="84.0" y="131.0" text-anchor="middle" font-size="10.5" class="sx-sub">全栈 + 云 + 英语</text><text x="340.0" y="38.0" text-anchor="middle" font-size="13" font-weight="700">A · 直接找工作</text><text x="340.0" y="55.0" text-anchor="middle" font-size="10.5" class="sx-sub">德国 IT 蓝卡不看学历</text><text x="340.0" y="114.0" text-anchor="middle" font-size="13" font-weight="700">B · 线上专升本</text><text x="340.0" y="131.0" text-anchor="middle" font-size="10.5" class="sx-sub">英国 Top-up，约 6000 镑</text><text x="340.0" y="190.0" text-anchor="middle" font-size="13" font-weight="700">C · 一年制硕士</text><text x="340.0" y="207.0" text-anchor="middle" font-size="10.5" class="sx-sub">爱尔兰 → 24 个月工签</text><text x="563.0" y="114.0" text-anchor="middle" font-size="13" font-weight="700">海外工作</text><text x="563.0" y="131.0" text-anchor="middle" font-size="10.5" class="sx-sub">欧元 / 英镑</text><text x="563" y="166" text-anchor="middle" font-size="10.5" class="sx-sub">C 是备选：最贵，但最稳</text></svg><figcaption>A 最快最省钱；B 不用辞职，补上学历后所有国家的门都开了；C 是前两条走不通时的保底。</figcaption></figure><article class="sx-item sx-wide" id="plan-abroad-a"><h3><code>A · 直接去海外找工作（最快、最省钱）</code></h3><p class="sx-what"><b>德国</b>的欧盟蓝卡对 IT 人才有专门规定：<b>不要求大学学历</b>，条件是过去 7 年里有 3 年以上 IT 工作经验 + 一份 IT 岗位的工作邀请 + 年薪达到门槛（2026 年 IT 约 45,934 欧元）。<b>荷兰</b>的高技术移民主要看工资（2026 年 30 岁以上每月约 5,942 欧元，30 岁以下约 4,357 欧元），英语普及率高。</p><p class="sx-tip"><b>注意</b>在日本工作满 3 年，就满足德国蓝卡的经验要求。长期在德国生活要学一些德语，但柏林、慕尼黑有很多只用英语的科技公司。</p></article><article class="sx-item sx-wide" id="plan-abroad-b"><h3><code>B · 在日本边工作边补本科</code></h3><p class="sx-what">英国的「专升本」Top-up 课程，有的完全在线、业余时间读。例如爱丁堡龙比亚大学的在线计算机本科衔接：接受计算机相关大专，或 3 年以上开发经验；12～24 个月；总学费约 6000 英镑。也可以考虑中国自考本科（要拿到学士学位）或日本放送大学。</p><p class="sx-tip"><b>注意</b>学校必须有正规认证；要拿到「学位」而不只是毕业证；专业最好和计算机相关。有了本科，美国、加拿大、澳大利亚的门也都开了。</p></article><article class="sx-item sx-wide" id="plan-abroad-c"><h3><code>C · 一年制硕士 + 毕业工签（保底）</code></h3><p class="sx-what">首选<b>爱尔兰</b>：一年制硕士普遍，毕业后有 24 个月的毕业生工签（Stamp 1G），找到工作转关键技能就业许可（关键技能岗位门槛 3.8 万欧元）。英语、欧元，不按年龄打分。英国也可以，但 2027 年 1 月起硕士毕业工签从 2 年缩短到 18 个月，转工作签证的工资门槛是年薪 41,700 英镑。</p><p class="sx-tip"><b>注意</b>读硕士需要先有本科，所以 C 一般接在 B 后面。都柏林房租很贵，要提前存够钱。</p></article><div class="sx-tbl" id="plan-abroad-t"><h3>国家对照（按我的条件）</h3><p class="sx-tbl-note">汇率只是大致档位，以实时汇率为准；政策每年都会变，真正申请时以官方网站或移民律师为准。</p><div class="sx-tblw"><table><thead><tr><th>国家</th><th>货币兑人民币</th><th>大专能不能去</th><th>工作语言</th><th>我的判断</th></tr></thead><tbody><tr id="plan-abroad-t-1"><td>德国</td><td>远高于 5</td><td>能（IT 蓝卡不看学历）</td><td>英语岗位多，生活需要德语</td><td><b>首选</b></td></tr><tr id="plan-abroad-t-2"><td>荷兰</td><td>远高于 5</td><td>主要看工资</td><td>英语</td><td>第二，工资门槛不低</td></tr><tr id="plan-abroad-t-3"><td>爱尔兰</td><td>远高于 5</td><td>读硕士需先有本科</td><td>英语</td><td>C 路线首选</td></tr><tr id="plan-abroad-t-4"><td>英国</td><td>远高于 5</td><td>Top-up 本科可以</td><td>英语</td><td>政策在收紧</td></tr><tr id="plan-abroad-t-5"><td>加拿大</td><td>大约 5</td><td>能，但打分吃亏</td><td>英语</td><td>雅思高分能弥补一些</td></tr><tr id="plan-abroad-t-6"><td>澳大利亚 / 新西兰</td><td>一般低于 5</td><td>能，经验要求更多</td><td>英语</td><td>不满足 1:5，暂不考虑</td></tr><tr id="plan-abroad-t-7"><td>美国</td><td>远高于 5</td><td>很难（要本科 + 抽签）</td><td>英语</td><td>有本科后再考虑</td></tr></tbody></table></div></div></div></section><section class="sx-sec" id="plan-edge"><h2>让自己更稀缺</h2><p class="sx-desc">全栈本身不稀缺。稀缺来自「别人很少同时具备的组合」。</p><div class="sx-grid sx-grid-1"><figure class="sx-fig"><svg viewBox="0 0 640 230" role="img" aria-label="稀缺来自组合：全栈 + 云、行业业务、AI 应用、中日英三语，四样同时具备的人很少"><g filter="url(#sxwob)"><circle cx="250" cy="90" r="70" class="sx-s" fill="var(--blue)" fill-opacity=".65"/><circle cx="390" cy="90" r="70" class="sx-s" fill="var(--yellow)" fill-opacity=".65"/><circle cx="250" cy="150" r="70" class="sx-s" fill="var(--mint)" fill-opacity=".65"/><circle cx="390" cy="150" r="70" class="sx-s" fill="var(--pink)" fill-opacity=".65"/><circle cx="320" cy="120" r="16" class="sx-s" fill="var(--card)"/></g><text x="220" y="66" text-anchor="middle" font-size="13" font-weight="700">全栈 + 云</text><text x="420" y="66" text-anchor="middle" font-size="13" font-weight="700">餐饮 / 零售业务</text><text x="220" y="186" text-anchor="middle" font-size="13" font-weight="700">AI 接进业务</text><text x="420" y="186" text-anchor="middle" font-size="13" font-weight="700">中 · 日 · 英</text><text x="320" y="125" text-anchor="middle" font-size="12" font-weight="700">我</text></svg><figcaption>单独看每一样都不算罕见；四样叠在一起的交集，就是供需里「供」很少的那一格。</figcaption></figure><article class="sx-item sx-wide" id="plan-edge-1"><h3><code>四样东西叠在一起</code></h3><p class="sx-what">全栈 + 云部署（技术底座）、餐饮 / 零售业务（行业）、把 AI 接进业务系统（例如根据客流和请假自动建议每个班需要几个人）、中日英三语（日本的ブリッジSE就是这类岗位）。</p></article><article class="sx-item sx-wide" id="plan-edge-2"><h3><code>以后可以往哪走</code></h3><p class="sx-what">能对结果负责以后：技术负责人、接外包项目、做自己的产品。工程师转产品经理很常见，反过来很难，所以先把技术做深，选择最多。</p></article></div></section><section class="sx-sec" id="plan-money"><h2>钱：第一个 100 万人民币</h2><p class="sx-desc">没有可靠的「快速」路径。四条路叠加着走，越往后越可能加速。</p><div class="sx-grid sx-grid-1"><article class="sx-item sx-wide" id="plan-money-1"><h3><code>主业：薪资往上走</code></h3><p class="sx-what">这是最稳的底座。100 万人民币大约相当于 2000 万日元（汇率会变）；靠工资存下来需要好几年，但每一年的成长都会抬高后面的速度。</p></article><article class="sx-item sx-wide" id="plan-money-2"><h3><code>副业：给小店做系统</code></h3><p class="sx-what">日本很多公司允许副业。「懂餐饮业务的全栈工程师」正好适合给小店做排班、预约、库存系统，同时积累行业经验和客户。</p></article><article class="sx-item sx-wide" id="plan-money-3"><h3><code>产品：低成本地试</code></h3><p class="sx-what">例如把排班系统做成面向小型餐饮店的订阅服务。不确定性最大，但有稳定工作时，可以用业余时间低成本地试。</p></article><article class="sx-item sx-wide" id="plan-money-4"><h3><code>存下来的钱：长期投资</code></h3><p class="sx-what">例如日本的 NISA 免税账户长期定投指数基金。原则是长期、分散、不加杠杆。</p><p class="sx-tip"><b>红线</b>远离高杠杆炒币和各种「快速赚钱项目」。投资前自己了解清楚，这里不是理财建议。</p></article></div></section><section class="sx-sec" id="plan-review"><h2>定期回来看</h2><p class="sx-desc">这是暂定的计划（2026-11-01 制定），每次有新情况就回来改。</p><div class="sx-grid sx-grid-1"><article class="sx-item sx-wide" id="plan-review-1"><h3><code>每年要重新确认的事</code></h3><p class="sx-what">德国蓝卡、荷兰高技术移民的工资门槛每年 1 月更新；英国毕业工签 2027 年起缩短；加拿大 Express Entry 的类别每年调整。真正申请前，一定以官方最新规定为准。</p></article><article class="sx-item sx-wide" id="plan-review-2"><h3><code>什么时候该调整计划</code></h3><p class="sx-what">找到第一份工作时、工作满 1 年和满 3 年时、雅思出分时、存款达到目标时、或者任何一个国家政策大变时。到时候把这一页拿出来，和 Claude 一起重新排一遍。</p></article></div></section></div></div></div>
 </div>
 </template>
-<template id="tpl-drama-script">
-<!-- 日剧台词本：台词不写在网站里，打开后由自己选电脑里的 .srt 字幕文件读进来，只存在这台设备的浏览器里 -->
-<div class="bl drama" @dragover.prevent="over = true" @dragleave.self="over = false" @drop.prevent="onDrop">
-  <header class="bl-bar">
-    <router-link to="/drama" class="bl-back" aria-label="回日剧">
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 L5 8 L10 13"/></svg>日剧
-    </router-link>
-    <span class="bl-title">台词本</span>
-  </header>
-  <div class="dr-wrap">
-    <!-- 吸顶工具栏：有台词时才显示 -->
-    <div class="dr-tools" v-if="eps.length">
-      <div class="dr-row">
-        <input class="dr-search" v-model="q" type="search" placeholder="搜台词，比如 倍返し" @keydown.enter.prevent="step($event.shiftKey ? -1 : 1)">
-        <span class="dr-count">{{ q.trim() ? (hits.length ? (cur + 1) + '/' + hits.length : '0') : '' }}</span>
-        <button class="dr-btn" type="button" :disabled="!hits.length" @click="step(-1)" aria-label="上一个">▲</button>
-        <button class="dr-btn" type="button" :disabled="!hits.length" @click="step(1)" aria-label="下一个">▼</button>
-      </div>
-      <div class="dr-row" v-if="aid.furiState || aid.zhState"><p v-if="aid.furiState || aid.zhState" class="dw-tip" style="padding:0 2px">{{ aid.furiState }} {{ aid.zhState }}</p></div>
-      <div class="dr-row">
-        <div class="dr-eps">
-          <button v-for="e in eps" :key="e.key" type="button" @click="goEp(e.key)">{{ e.label }}</button>
-        </div>
-        <span style="flex:1"></span>
-        <dr-aid-btns></dr-aid-btns>
-        <button class="dr-btn" type="button" @click="pick">+ 导入</button>
-      </div>
-    </div>
-
-    <div class="dr-body">
-      <!-- 空状态：还没导入任何字幕 -->
-      <div v-if="!eps.length" class="dr-empty" :class="{ over }">
-        <h2>还没有台词</h2>
-        <p>选你电脑里的 .srt 字幕文件（可以一次选 10 集），或者直接拖到这里。</p>
-        <p>台词只存在这台设备的浏览器里，不会上传。</p>
-        <p style="margin-top:14px"><button class="dr-btn pri" type="button" @click="pick">选择字幕文件</button></p>
-      </div>
-
-      <!-- 台词列表：一集一块，一句一行 -->
-      <section v-for="e in eps" :key="e.key" class="dr-ep" :id="'dr-' + e.key">
-        <h2>{{ e.label }}<small>{{ e.lines.length }} 句</small></h2>
-        <div v-for="(l, i) in e.lines" :key="i" class="dr-line" :id="'dr-' + e.key + '-' + i"
-             :class="{ hit: hitSet.has(e.key + '-' + i), cur: curId === e.key + '-' + i }">
-          <time>{{ l.t }}</time>
-          <dr-text :x="l.x" :marks="parts(l.x)"></dr-text>
-        </div>
-      </section>
-
-      <p v-if="eps.length" class="dr-note">
-        共 {{ eps.length }} 集 · 数据只在这台设备的浏览器里 ·
-        <button class="dr-btn" type="button" style="font-size:13px;padding:0 8px" @click="clearAll">清空全部</button>
-      </p>
-    </div>
-  </div>
-  <!-- 隐藏的文件选择框：点"导入"按钮时由代码帮你点它 -->
-  <input ref="file" type="file" accept=".srt,text/plain" multiple hidden @change="onPick">
-</div>
-</template>
-<template id="tpl-drama-idx">
-<!-- 日剧板块目录：两个入口 -->
-<div class="bl">
-  <header class="bl-bar">
-    <router-link to="/" class="bl-back" aria-label="回秘密基地">
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 L5 8 L10 13"/></svg>基地
-    </router-link>
-    <span class="bl-title">日剧 · 半泽直树</span>
-  </header>
-  <div class="dr-idx">
-    <router-link to="/drama/script" class="dr-card" style="--shadow:var(--pink)">
-      <h2>📖 台词本</h2>
-      <p>只看台词：整季从上往下滑，搜一个词就跳到那句。</p>
-    </router-link>
-    <router-link to="/drama/watch" class="dr-card" style="--shadow:var(--blue)">
-      <h2>🎬 边看边对照</h2>
-      <p>左边放视频，右边台词跟着走；点哪句就从哪句开始播。</p>
-    </router-link>
-  </div>
-</div>
-</template>
 <template id="tpl-drama-watch">
 <!-- 看剧对照：视频和字幕都从自己电脑选，视频只在本页播放，不保存、不上传。dw-dark = 这一页固定用影院风黑底 -->
 <div class="bl dw-dark" @dragover.prevent="over = true" @dragleave.self="over = false" @drop.prevent="onDrop">
   <header class="bl-bar">
-    <router-link to="/drama" class="bl-back" aria-label="回日剧">
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 L5 8 L10 13"/></svg>日剧
+    <router-link to="/" class="bl-back" aria-label="回秘密基地">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 L5 8 L10 13"/></svg>基地
     </router-link>
-    <span class="bl-title">边看边对照</span>
+    <span class="bl-title">日剧 · 边看边对照</span>
   </header>
   <div class="dw">
     <!-- 左边：视频 + 控制条 + 当前这句大字 -->
@@ -28912,8 +28806,8 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.37";
-const UPDATED = "2026-12-02 22:15";
+const VERSION = "v3.38";
+const UPDATED = "2026-12-02 22:30";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
 // 激励语录：按"今年第几天"轮换，每天一句（都是自己写的短句）
@@ -28954,7 +28848,7 @@ const MODULES = [
   { id: "plan", title: "未来路线", short: "Future", tagline: "未来路线", desc: "全栈 → 云 → 出海 · 三条路", url: "", to: "/plan", color: "mint",
     icon: '<path d="M29 52 V8"/><path d="M29 12 h15 l5 5 -5 5 h-15 z" fill="var(--mint)"/><path d="M29 27 h-15 l-5 5 5 5 h15 z" fill="var(--yellow)"/><path d="M20 52 h18"/>' },
   // 日剧板块：台词本（台词从自己电脑导入，只存在浏览器里）
-  { id: "drama", title: "日剧", short: "Drama", tagline: "日剧", desc: "半泽直树 · 台词本 · 边看边对照", url: "", to: "/drama", color: "pink",
+  { id: "drama", title: "日剧", short: "Drama", tagline: "日剧", desc: "左视频右台词 · 自动字幕 · 假名翻译", url: "", to: "/drama", color: "pink",
     icon: '<rect x="8" y="12" width="42" height="30" rx="4" fill="var(--pink)"/><path d="M25 21 l10 6 -10 6 z" fill="var(--ink)"/><path d="M18 50 h22"/>' },
 ];
 
@@ -30347,77 +30241,6 @@ function drEpNo(name) {
   return m ? Number(m[1]) : null;
 }
 
-const DramaPage = {
-  template: "#tpl-drama-script",
-  setup() {
-    const store = ref({});        // { "1": { name, lines: [...] }, "2": ... } —— 键是集数
-    const q = ref("");            // 搜索框里的字
-    const cur = ref(0);           // 当前跳到第几个搜索结果
-    const over = ref(false);      // 文件正拖在页面上方（导入框变黄）
-    const file = ref(null);       // 隐藏的 <input type=file>
-
-    // 按集数排好序的列表，模板里直接循环它
-    const eps = computed(() => Object.keys(store.value)
-      .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b))
-      .map((k) => ({ key: k, label: /^\d+$/.test(k) ? `第 ${k} 集` : k, lines: store.value[k].lines })));
-
-    // 搜索：等打字停 200ms 再算，避免每按一个键就把上万句扫一遍
-    const term = ref("");
-    let tmr = null;
-    watch(q, (v) => { clearTimeout(tmr); tmr = setTimeout(() => { term.value = v.trim(); cur.value = 0; }, 200); });
-
-    // 所有命中的句子，按出现顺序排好："集数-行号"
-    const hits = computed(() => {
-      const t = term.value.toLowerCase();
-      if (!t) return [];
-      const r = [];
-      for (const e of eps.value) e.lines.forEach((l, i) => { if (l.x.toLowerCase().includes(t)) r.push(e.key + "-" + i); });
-      return r;
-    });
-    const hitSet = computed(() => new Set(hits.value));
-    const curId = computed(() => hits.value[cur.value] || "");
-
-    // 把一句台词切成 [普通, 命中, 普通...]，命中的部分用 <mark> 包起来（不用 v-html，避免字幕里的怪字符被当成代码）
-    const parts = (x) => {
-      const t = term.value;
-      if (!t) return [{ s: x }];
-      const low = x.toLowerCase(), tl = t.toLowerCase(), r = [];
-      let i = 0, k;
-      while ((k = low.indexOf(tl, i)) >= 0) { if (k > i) r.push({ s: x.slice(i, k) }); r.push({ s: x.slice(k, k + t.length), m: 1 }); i = k + t.length; }
-      if (i < x.length) r.push({ s: x.slice(i) });
-      return r;
-    };
-
-    // 跳到当前命中的那一句（直接跳，不要滚动动画）
-    const scrollTo = (id) => document.getElementById("dr-" + id)?.scrollIntoView({ behavior: "instant", block: "center" });
-    watch(curId, (id) => { if (id) Vue.nextTick(() => scrollTo(id)); });
-    // ▲▼ 和回车：在结果之间循环切换
-    const step = (d) => { const n = hits.value.length; if (n) cur.value = (cur.value + d + n) % n; };
-    const goEp = (k) => document.getElementById("dr-" + k)?.scrollIntoView({ behavior: "instant", block: "start" });
-
-    // 导入：读每个文件 → 拆句 → 按集数放进 store → 存进 IndexedDB
-    async function load(files) {
-      const next = { ...store.value };
-      for (const f of files) {
-        if (!/\.srt$/i.test(f.name)) continue;
-        const no = drEpNo(f.name);
-        next[no != null ? String(no) : f.name.replace(/\.srt$/i, "")] = { name: f.name, lines: drParse(await f.text()) };
-      }
-      store.value = next;
-      try { await drPut(JSON.parse(JSON.stringify(next))); } catch (e) { alert("保存到浏览器失败：" + e.message); }
-    }
-    const pick = () => file.value?.click();
-    const onPick = (e) => { load([...e.target.files]); e.target.value = ""; };   // 清空，下次选同一个文件也能触发
-    const onDrop = (e) => { over.value = false; load([...e.dataTransfer.files]); };
-    const clearAll = async () => {
-      if (!confirm("清空这台设备上导入的全部台词？")) return;
-      store.value = {}; q.value = ""; await drPut({});
-    };
-
-    onMounted(async () => { try { store.value = await drGet(); } catch (e) {} });
-    return { q, cur, over, file, eps, hits, hitSet, curId, parts, step, goEp, pick, onPick, onDrop, clearAll, aid: drAid };
-  },
-};
 
 // ===================== 日剧板块：假名 + 中文翻译（两个页面共用）=====================
 // 假名：kuromoji.js —— 在浏览器里跑的日语分词工具，自带一本词典，能查出每个词的读音。
@@ -30574,8 +30397,6 @@ const DrAidBtns = {
   },
 };
 
-// ===================== 日剧板块：目录页（/drama）=====================
-const DramaIndex = { template: "#tpl-drama-idx" };
 
 // 时间字符串 "00:03:15,200" → 秒数 195.2（视频的 currentTime 用的是秒，要换算才能比较）
 function drSec(t) {
@@ -30887,10 +30708,10 @@ const router = createRouter({
   routes: [
     { path: "/", component: Home },
     { path: "/plan", component: PlanPage, meta: { title: "未来路线" } },
-    // 日剧板块：/drama 是目录，下面两个入口——只看台词本、边看视频边对照
-    { path: "/drama", component: DramaIndex, meta: { title: "日剧" } },
-    { path: "/drama/script", component: DramaPage, meta: { title: "台词本" } },
-    { path: "/drama/watch", component: DramaWatch, meta: { title: "边看边对照" } },
+    // 日剧板块：只保留"边看边对照"一个页面（左视频、右台词）
+    { path: "/drama", component: DramaWatch, meta: { title: "日剧" } },
+    { path: "/drama/watch", redirect: "/drama" },    // 旧地址：自动跳到新地址
+    { path: "/drama/script", redirect: "/drama" },   // 台词本页面已删掉，旧收藏也跳过来
     // 嵌套路由：/fullstack 是外壳，children 是它里面的四个分类；进 /fullstack 默认打开第一篇
     {
       path: "/fullstack",
