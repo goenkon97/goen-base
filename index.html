@@ -28848,8 +28848,8 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.33";
-const UPDATED = "2026-12-02 19:00";
+const VERSION = "v3.34";
+const UPDATED = "2026-12-02 19:15";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
 // 激励语录：按"今年第几天"轮换，每天一句（都是自己写的短句）
@@ -30380,25 +30380,48 @@ function drRuby(surface, reading) {
   while (s && r && drIsKana(s.at(-1)) && drHira(s.at(-1)) === r.at(-1)) { post = s.at(-1) + post; s = s.slice(0, -1); r = r.slice(0, -1); }
   return [pre && { s: pre }, r ? { s, r } : { s }, post && { s: post }].filter(Boolean);
 }
-let drTok = null, drTokP = null;
-function drLoadTok() {
-  if (drTokP) return drTokP;
-  drAid.furiState = "正在下载假名词典（第一次约十几 MB）…";
-  drTokP = new Promise((ok, bad) => {
-    const sc = document.createElement("script");
-    sc.src = "https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js";
-    sc.onload = () => kuromoji.builder({ dicPath: "https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/" })
-      .build((err, t) => err ? bad(err) : ok(t));
-    sc.onerror = () => bad(new Error("脚本下载失败"));
-    document.head.appendChild(sc);
-  }).then((t) => { drTok = t; drAid.furiState = ""; return t; })
-    .catch((e) => { drTokP = null; drAid.furiState = "假名词典加载失败：" + e.message; });
-  return drTokP;
+// 后台工人（Web Worker）：解压词典、查读音这些重活都在另一条线程里做，页面主线程不卡。
+// 工人的代码写成一段字符串，变成一个"本地临时文件"（Blob）再启动，这样不用多放一个 .js 文件
+const DR_KURO = "https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/";
+const DR_WORKER_SRC = `
+importScripts("${DR_KURO}build/kuromoji.js");
+let tok = null; const wait = [];
+kuromoji.builder({ dicPath: "${DR_KURO}dict/" }).build((err, t) => {
+  if (err) { postMessage({ err: String(err) }); return; }
+  tok = t; postMessage({ ready: true }); wait.splice(0).forEach(run);
+});
+// 收到一批句子 → 每句切成词，只回传 [写法, 读音]，体积小
+function run(m) { postMessage({ id: m.id, out: m.xs.map((x) => tok.tokenize(x).map((k) => [k.surface_form, k.reading])) }); }
+onmessage = (e) => { tok ? run(e.data) : wait.push(e.data); };
+`;
+let drWk = null, drWkId = 0;
+const drWkCb = new Map();                 // 批次编号 → 这一批的句子，结果回来时对号入座
+let drFuriBatch = [], drFuriT = null;     // 攒一会儿再一起发，不要一句发一次
+function drStartWorker() {
+  if (drWk) return;
+  drAid.furiState = "正在后台加载假名词典（第一次约十几 MB，页面可以照常用）…";
+  try {
+    drWk = new Worker(URL.createObjectURL(new Blob([DR_WORKER_SRC], { type: "text/javascript" })));
+  } catch (e) { drAid.furiState = "假名功能启动失败：" + e.message; return; }
+  drWk.onmessage = (e) => {
+    const d = e.data;
+    if (d.err) { drAid.furiState = "假名词典加载失败：" + d.err; drWk.terminate(); drWk = null; return; }
+    if (d.ready) { drAid.furiState = ""; return; }
+    const xs = drWkCb.get(d.id); drWkCb.delete(d.id);
+    xs.forEach((x, i) => { drAid.furiMap[x] = d.out[i].flatMap(([s, r]) => drRuby(s, r)); });   // 主线程只做很轻的拼装
+  };
+  drWk.onerror = (e) => { drAid.furiState = "假名功能出错：" + (e.message || "未知错误"); };
 }
-async function drFuri(x) {
-  if (drAid.furiMap[x]) return;
-  const t = drTok || await drLoadTok(); if (!t) return;
-  drAid.furiMap[x] = t.tokenize(x).flatMap((k) => drRuby(k.surface_form, k.reading));
+function drFuri(x) {
+  if (drAid.furiMap[x] || drFuriBatch.includes(x)) return;
+  drStartWorker(); if (!drWk) return;
+  drFuriBatch.push(x);
+  clearTimeout(drFuriT);
+  drFuriT = setTimeout(() => {            // 50ms 内报名的句子凑成一批发给工人
+    const xs = drFuriBatch.filter((s) => !drAid.furiMap[s]); drFuriBatch = [];
+    if (!xs.length || !drWk) return;
+    const id = ++drWkId; drWkCb.set(id, xs); drWk.postMessage({ id, xs });
+  }, 50);
 }
 
 // ---- 翻译部分 ----
