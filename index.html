@@ -515,6 +515,9 @@ html.cinema,html.cinema body{background:#0B0C0F!important;background-image:none!
 .dw-dark .dr-zh{color:#7E93AF}
 .dw-dark .dr-line.on .dr-zh{color:#B9C9DF}
 .dw-dark .dw-empty{color:#646A74}
+.dw-gen{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.dw-bar{flex:0 0 160px;height:8px;border-radius:4px;background:#262A31;overflow:hidden}
+.dw-bar i{display:block;height:100%;background:var(--accent,#F2C14E);transition:width .3s}
 /* 日剧板块目录页：两张大卡片（台词本 / 看剧对照） */
 .dr-idx{max-width:760px;width:100%;margin:0 auto;box-sizing:border-box;padding:24px 16px 60px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
 .dr-card{display:block;color:var(--ink);text-decoration:none;padding:20px;border:2.5px solid var(--ink);border-radius:18px;background:var(--card);
@@ -13522,6 +13525,20 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre><ul><li><b>Docker 是什么</
         <button class="dr-btn" type="button" :disabled="!src" @click="jumpLine(1)" title="快捷键 D">下一句 ▶</button>
         <label><input type="checkbox" v-model="loop"> 单句循环</label>
       </div>
+      <!-- 自动生成字幕：在你电脑上听写，不上传 -->
+      <div class="dw-gen" v-if="src">
+        <template v-if="!gen.busy">
+          <button class="dr-btn pri" type="button" @click="autoGen">🤖 自动生成字幕</button>
+          <button class="dr-btn" type="button" :disabled="!lines.length" @click="exportSrt">下载 .srt</button>
+          <span class="dw-tip">{{ gen.msg || '用显卡在你电脑上听写，不上传；第一次要下载约 1.5GB 模型' }}</span>
+        </template>
+        <template v-else>
+          <div class="dw-bar"><i :style="{ width: gen.pct + '%' }"></i></div>
+          <span class="dw-tip" style="flex:1">{{ gen.msg }}（别关这个页面）</span>
+          <button class="dr-btn" type="button" @click="stopGen">停止</button>
+        </template>
+        <p v-if="gen.note" class="dw-tip" style="width:100%;color:var(--accent)">{{ gen.note }}</p>
+      </div>
       <div class="dw-now"><dr-text v-if="active >= 0" :key="active" :x="lines[active].x"></dr-text></div>
       <p class="dw-tip">快捷键：空格 播放/暂停 · A 上一句 · S 重听 · D 下一句</p>
     </div>
@@ -13535,7 +13552,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre><ul><li><b>Docker 是什么</
       <p v-if="aid.furiState || aid.zhState" class="dw-tip" style="padding:4px 10px">{{ aid.furiState }} {{ aid.zhState }}</p>
       <div class="dw-list" ref="list" @wheel="touched" @touchmove="touched">
         <div v-if="!lines.length" class="dw-empty">
-          {{ eps.length ? '先在左下角选一集台词' : '还没有字幕，点左下角「+ 字幕」导入 .srt' }}
+          {{ src ? '点左边「🤖 自动生成字幕」，台词会一句句出现在这里' : (eps.length ? '先在左下角选一集台词' : '先选视频，再自动生成字幕；也可以「+ 字幕」导入 .srt') }}
         </div>
         <div v-for="(l, i) in lines" :key="i" class="dr-line" :data-i="i" @click="seek(i)"
              :class="{ on: i === active, hit: hitSet.has(i) }">
@@ -28895,8 +28912,8 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.36";
-const UPDATED = "2026-12-02 19:45";
+const VERSION = "v3.37";
+const UPDATED = "2026-12-02 22:15";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
 // 激励语录：按"今年第几天"轮换，每天一句（都是自己写的短句）
@@ -30566,6 +30583,75 @@ function drSec(t) {
   return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] + (m[4] ? +("0." + m[4]) : 0) : 0;
 }
 
+// ===================== 浏览器里自动生成字幕（Whisper + WebGPU）=====================
+// 整个流程都在你电脑上：
+//   ① 浏览器自己把视频里的声音解码出来，转成 16000Hz 单声道（Whisper 只吃这种）
+//   ② 后台工人（Web Worker）用 Transformers.js 加载 Whisper 模型，借 WebGPU 调用显卡
+//   ③ 把整段声音切成一段段（每段不超过 30 秒，尽量切在安静的地方，不把一句话切两半），逐段听写
+//   ④ 每段的时间加上这段在整集里的起点，拼成整集带时间的台词，边转边显示，存进 IndexedDB
+// 模型第一次要下载（约 1.5GB），之后浏览器会缓存。
+const DR_TFJS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";   // 固定 v3.8.1：v4 预览版在 WebGPU 上 Whisper 时间轴有问题
+const DR_ASR_WORKER = `
+import { pipeline, env } from "${DR_TFJS}";
+env.allowLocalModels = false;              // 只从网上（Hugging Face）拿模型，浏览器会缓存
+let asr = null;
+self.onmessage = async (e) => {
+  const m = e.data;
+  try {
+    if (m.type === "load") {
+      asr = await pipeline("automatic-speech-recognition", m.model, {
+        device: m.device, dtype: m.dtype,
+        progress_callback: (p) => self.postMessage({ type: "dl", p }),   // 下载进度，一个文件一个文件报
+      });
+      self.postMessage({ type: "ready" });
+    } else if (m.type === "run") {
+      // 一段不超过 30 秒的声音 → 带时间的几小句
+      const out = await asr(m.audio, { language: "japanese", task: "transcribe", return_timestamps: true });
+      self.postMessage({ type: "done", id: m.id, chunks: out.chunks || [{ timestamp: [0, null], text: out.text }] });
+    }
+  } catch (err) { self.postMessage({ type: "error", id: m.id, msg: String((err && err.message) || err) }); }
+};
+`;
+
+// 秒 → "00:03:15"（台词列表显示用）；秒 → "00:03:15,200"（导出 SRT 用）
+const drHms = (s) => [s / 3600, (s % 3600) / 60, s % 60].map((n) => String(Math.floor(n)).padStart(2, "0")).join(":");
+const drSrtTime = (s) => drHms(s) + "," + String(Math.round((s % 1) * 1000)).padStart(3, "0").slice(0, 3);
+
+// ① 视频 → 16kHz 单声道声音数据
+async function drDecodeAudio(file) {
+  const buf = await file.arrayBuffer();                         // 把整个视频文件读进内存
+  const ctx = new OfflineAudioContext(1, 16000, 16000);          // 一个"离线声卡"，采样率设成 16000，解码时会自动换算
+  const ab = await ctx.decodeAudioData(buf);                     // 浏览器自带的解码器把里面的声音解出来
+  if (ab.numberOfChannels === 1) return ab.getChannelData(0);
+  const a = ab.getChannelData(0), b = ab.getChannelData(1), mono = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) mono[i] = (a[i] + b[i]) / 2;   // 立体声左右平均，变成单声道
+  return mono;
+}
+
+// ③ 切段：从 start 开始，在第 20～29 秒之间找最安静的 0.3 秒，在那里切。返回这一段的结束位置
+function drCutAt(pcm, start) {
+  const SR = 16000, maxEnd = start + 29 * SR;
+  if (maxEnd >= pcm.length) return pcm.length;
+  const win = 0.3 * SR, step = 0.1 * SR;
+  let best = maxEnd, bestE = Infinity;
+  for (let p = start + 20 * SR; p + win <= maxEnd; p += step) {
+    let e = 0; for (let i = p; i < p + win; i += 8) e += pcm[i] * pcm[i];   // 隔几个点算一次音量，够用又快
+    if (e < bestE) { bestE = e; best = p + win / 2; }
+  }
+  return Math.floor(best);
+}
+function drRms(pcm, a, b) { let e = 0, n = 0; for (let i = a; i < b; i += 16) { e += pcm[i] * pcm[i]; n++; } return Math.sqrt(e / Math.max(n, 1)); }
+
+// 选模型：有 WebGPU 且支持半精度 → turbo 大模型（准）；有 WebGPU 不支持半精度 → turbo 压缩版；没有 WebGPU → base 小模型（慢、不太准）
+async function drPickModel() {
+  const ad = navigator.gpu ? await navigator.gpu.requestAdapter().catch(() => null) : null;
+  if (ad && ad.features.has("shader-f16"))
+    return { model: "onnx-community/whisper-large-v3-turbo", device: "webgpu", dtype: { encoder_model: "fp16", decoder_model_merged: "q4f16" }, size: "约 1.5GB" };
+  if (ad)
+    return { model: "onnx-community/whisper-large-v3-turbo", device: "webgpu", dtype: { encoder_model: "q4", decoder_model_merged: "q4" }, size: "约 760MB" };
+  return { model: "onnx-community/whisper-base", device: "wasm", dtype: "q8", size: "约 80MB", slow: true };
+}
+
 // ===================== 页面组件：边看边对照（/drama/watch）=====================
 // 思路：视频文件用 URL.createObjectURL 变成一个"本地临时网址"交给 <video> 播放，文件始终在你电脑里。
 // 视频每走一点（timeupdate，大约一秒 4 次），就找"开始时间 ≤ 当前时间"的最后一句，那就是正在说的那句。
@@ -30581,6 +30667,9 @@ const DramaWatch = {
     const active = ref(-1);           // 正在播的是第几句
     const loop = ref(false);          // 单句循环
     const q = ref(""), hc = ref(0);   // 搜索词、当前跳到第几个结果
+    let curFile = null;               // 当前视频文件本身（自动生成字幕时要读它的声音）
+    // 自动生成字幕的状态：busy 正在做 / msg 进度文字 / pct 进度条百分比
+    const gen = reactive({ busy: false, msg: "", pct: 0, note: "" });
 
     const eps = computed(() => Object.keys(store.value)
       .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b))
@@ -30594,11 +30683,98 @@ const DramaWatch = {
       if (src.value) URL.revokeObjectURL(src.value);   // 释放上一个临时网址占的内存
       err.value = ""; active.value = -1;
       src.value = URL.createObjectURL(f);
+      curFile = f; gen.note = "";
       const no = drEpNo(f.name);                         // 按视频文件名自动选对应集数的台词
       if (no != null && store.value[String(no)]) ep.value = String(no);
     }
     const pickVideo = (e) => { setVideo(e.target.files[0]); e.target.value = ""; };
     const onErr = () => { err.value = "这个视频浏览器放不了（Safari 不支持 mkv）。换 Chrome 打开，或者在终端用 ffmpeg 转成 mp4 再选。"; };
+
+    // ===== 自动生成字幕 =====
+    let wk = null, wkModel = "", wkWait = null, stopFlag = false, wake = null;
+    // 给后台工人发一条消息，等它回一条指定类型的消息
+    const ask = (msg, want) => new Promise((ok, bad) => { wkWait = { want, ok, bad }; wk.postMessage(msg, msg.audio ? [msg.audio.buffer] : []); });
+    function startWorker(cfg) {
+      if (wk && wkModel === cfg.model + JSON.stringify(cfg.dtype)) return false;   // 模型已经在了，不用重新加载
+      if (wk) wk.terminate();
+      wk = new Worker(URL.createObjectURL(new Blob([DR_ASR_WORKER], { type: "text/javascript" })), { type: "module" });
+      wkModel = cfg.model + JSON.stringify(cfg.dtype);
+      const files = {};                // 每个模型文件下了多少：{ 文件名: [已下, 总共] }
+      wk.onmessage = (e) => {
+        const d = e.data;
+        if (d.type === "dl" && d.p.status === "progress" && d.p.total) {
+          files[d.p.file] = [d.p.loaded, d.p.total];
+          const v = Object.values(files), got = v.reduce((a, x) => a + x[0], 0), all = v.reduce((a, x) => a + x[1], 0);
+          gen.pct = Math.round(got / all * 100);
+          gen.msg = `下载模型 ${(got / 1e6).toFixed(0)} / ${(all / 1e6).toFixed(0)} MB（只有第一次）`;
+        } else if (d.type === "error") { wkWait?.bad(new Error(d.msg)); wkWait = null; }
+        else if (wkWait && d.type === wkWait.want) { wkWait.ok(d); wkWait = null; }
+      };
+      wk.onerror = (e) => { wkWait?.bad(new Error(e.message || "后台工人出错")); wkWait = null; };
+      return true;
+    }
+
+    async function autoGen() {
+      if (!curFile || gen.busy) return;
+      const no = drEpNo(curFile.name);
+      const key = no != null ? String(no) : (ep.value || curFile.name.replace(/\.[^.]+$/, ""));   // 存成第几集
+      if (store.value[key]?.lines?.length && !confirm(`第 ${key} 集已经有台词了，重新生成会覆盖掉，继续吗？`)) return;
+      gen.busy = true; stopFlag = false; gen.pct = 0; gen.note = "";
+      try { wake = await navigator.wakeLock?.request("screen"); } catch (e) {}   // 转写期间别让屏幕休眠
+      try {
+        // ① 抽声音
+        gen.msg = "正在从视频里抽出声音…";
+        const pcm = await drDecodeAudio(curFile).catch(() => { throw new Error("浏览器解不出这个视频的声音。换 Chrome 打开，或先用 ffmpeg 转成 mp4"); });
+        const total = pcm.length / 16000;
+        // ② 准备模型
+        const cfg = await drPickModel();
+        if (cfg.slow) gen.note = "这台设备没有 WebGPU，只能用小模型慢慢转，准确度也一般。建议用电脑版 Chrome。";
+        if (startWorker(cfg)) {
+          gen.msg = `准备模型（${cfg.size}，只有第一次要下载）…`;
+          await ask({ type: "load", model: cfg.model, device: cfg.device, dtype: cfg.dtype }, "ready");
+        }
+        // ③④ 一段一段听写
+        const out = []; const t0 = performance.now(); let pos = 0, n = 0;
+        ep.value = key;
+        while (pos < pcm.length && !stopFlag) {
+          const end = drCutAt(pcm, pos), off = pos / 16000;
+          if (drRms(pcm, pos, end) > 0.004) {                 // 整段几乎没声音就跳过（Whisper 遇到静音容易瞎编）
+            const d = await ask({ type: "run", id: ++n, audio: pcm.slice(pos, end) }, "done");
+            for (const c of d.chunks) {
+              const x = (c.text || "").trim(), s = off + (c.timestamp?.[0] ?? 0);
+              if (!x || (out.length && out[out.length - 1].x === x)) continue;   // 空的、和上一句一样的不要
+              out.push({ t: drHms(s), s: Math.round(s * 100) / 100, x });
+            }
+            store.value = { ...store.value, [key]: { name: curFile.name + "（自动生成）", lines: [...out] } };   // 边转边显示
+            if (n % 10 === 0) drPut(JSON.parse(JSON.stringify(store.value))).catch(() => {});                  // 每 10 段存一次，中途关掉也不白转
+          }
+          pos = end;
+          const done = pos / 16000, used = (performance.now() - t0) / 1000;
+          gen.pct = Math.round(done / total * 100);
+          gen.msg = `听写中 ${drHms(done)} / ${drHms(total)} · 还要约 ${Math.max(1, Math.round(used / done * (total - done) / 60))} 分钟`;
+        }
+        await drPut(JSON.parse(JSON.stringify(store.value)));
+        gen.msg = stopFlag ? `已停止，转好的 ${out.length} 句已保存` : `完成！共 ${out.length} 句，已保存`;
+      } catch (e) {
+        gen.msg = "生成失败：" + e.message;
+        if (wk) { wk.terminate(); wk = null; wkModel = ""; }
+      } finally {
+        gen.busy = false;
+        try { await wake?.release(); } catch (e) {}
+      }
+    }
+    // 停止：直接让后台工人下班（正在算的那一段丢掉），已经转好的保留
+    const stopGen = () => { stopFlag = true; if (wk) { wk.terminate(); wk = null; wkModel = ""; } wkWait?.bad(new Error("已停止")); wkWait = null; };
+
+    // 把当前这集台词导出成 .srt 文件，自己留一份（结束时间 = 下一句开始，最多 6 秒）
+    function exportSrt() {
+      const L = lines.value; if (!L.length) return;
+      const txt = L.map((l, i) => `${i + 1}\n${drSrtTime(l.s)} --> ${drSrtTime(Math.min(L[i + 1]?.s ?? l.s + 4, l.s + 6))}\n${l.x}\n`).join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([txt], { type: "text/plain" }));
+      a.download = (/^\d+$/.test(ep.value) ? "ep" + ep.value.padStart(2, "0") : ep.value) + ".srt";
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
 
     // ---- 字幕导入（和台词本存在同一个地方）----
     async function addSrt(files) {
@@ -30683,9 +30859,10 @@ const DramaWatch = {
       try { store.value = await drGet(); } catch (e) {}
       if (!ep.value && eps.value.length) ep.value = eps.value[0].key;
     });
-    onUnmounted(() => { window.removeEventListener("keydown", onKey); document.documentElement.classList.remove("cinema"); if (src.value) URL.revokeObjectURL(src.value); });
+    onUnmounted(() => { window.removeEventListener("keydown", onKey); document.documentElement.classList.remove("cinema"); if (src.value) URL.revokeObjectURL(src.value); stopGen(); });
     return { ep, eps, lines, src, err, over, vid, list, vfile, sfile, active, loop, q, hc, hits, hitSet,
-             pickVideo, pickSrt, onDrop, onErr, onTime, touched, seek, jumpLine, replay, nextHit, aid: drAid };
+             pickVideo, pickSrt, onDrop, onErr, onTime, touched, seek, jumpLine, replay, nextHit, aid: drAid,
+             gen, autoGen, stopGen, exportSrt };
   },
 };
 
