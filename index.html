@@ -468,6 +468,53 @@ h2 .ait{font-size:12px;vertical-align:4px}
 .dw-now .dr-tx{font-size:20px}
 .dr-aid{display:inline-flex;gap:6px;flex:none}
 .dr-btn.on{background:var(--mint);box-shadow:2px 2px 0 var(--ink)}
+/* ===== 边看边对照：影院风黑底（不跟系统深浅色走，固定黑色，方便专心看视频）=====
+   做法：在这一页的最外层 .dw-dark 里，把全站用的颜色变量重新定义一遍，里面所有用 var(--xxx) 的地方就自动变色；
+   再把涂鸦风的粗黑边框换成细的暗色线，黑底上不刺眼 */
+html.cinema,html.cinema body{background:#0B0C0F!important;background-image:none!important}
+.dw-dark{--paper:#0B0C0F;--card:#15171C;--ink:#E9E6DF;--ink-soft:#8C929C;--dot:#262A31;
+  --yellow:#3A3018;--blue:#1C2D45;--pink:#3B2229;--mint:#173A2B;--red:#FF6B6B;
+  --accent:#F2C14E;            /* 强调色：琥珀黄，用在"正在播的那句" */
+  background:#0B0C0F;color:var(--ink);color-scheme:dark;min-height:100dvh}
+.dw-dark .bl-bar{background:#0B0C0F;border-bottom:1px solid var(--dot)}
+.dw-dark .bl-back{border:1px solid #3A3F48;background:transparent;color:var(--ink-soft)}
+.dw-dark .bl-back:hover{color:var(--ink);border-color:#5A606B}
+.dw-dark .bl-title{color:var(--ink-soft);font-size:19px}
+/* 视频：去掉边框，四周留暗，像影院幕布 */
+.dw-dark .dw-video{border:0;border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+.dw-dark .dw-drop{border:1.5px dashed #3A3F48;background:#111317}
+.dw-dark .dw-drop.over{background:#1E1A10;border-color:var(--accent)}
+/* 按钮：深灰底 + 细边；打开的开关用绿色细边 */
+.dw-dark .dr-btn{border:1px solid #3A3F48;background:#1A1C21;color:var(--ink);border-radius:8px;font-size:15px}
+.dw-dark .dr-btn:hover,.dw-dark .dr-btn:focus-visible{background:#262A31;border-color:#5A606B}
+.dw-dark .dr-btn.pri{background:var(--accent);color:#1A1406;border-color:var(--accent)}
+.dw-dark .dr-btn.on{background:#173A2B;border-color:#3FAE7C;color:#BFF0D6;box-shadow:none}
+.dw-dark .dw-ctl select{border:1px solid #3A3F48;background:#1A1C21;color:var(--ink);border-radius:8px}
+.dw-dark .dw-ctl label{color:var(--ink-soft)}
+/* 视频下方"当前这句"：黑底白大字，像字幕条 */
+.dw-dark .dw-now{border:0;background:#000;border-radius:10px;padding:12px 16px;color:#FFFFFF;text-align:center}
+.dw-dark .dw-now .dr-tx{font-size:22px;line-height:1.8}
+.dw-dark .dw-now rt{color:#B8BFCC}
+.dw-dark .dw-now .dr-zh{color:#9FB4D1;font-size:15px}
+.dw-dark .dw-tip{color:#646A74}
+/* 右侧台词面板 */
+.dw-dark .dw-right{border:1px solid var(--dot);background:#111317;border-radius:12px}
+.dw-dark .dw-rtop{border-bottom:1px solid var(--dot)}
+.dw-dark .dr-search{border:1px solid #3A3F48;background:#1A1C21;color:var(--ink);border-radius:8px}
+.dw-dark .dr-search:focus{border-color:#5A606B;box-shadow:none}
+.dw-dark .dw-list{scrollbar-color:#3A3F48 transparent}
+.dw-dark .dw-list .dr-line{color:#A9AEB7;border-radius:8px}
+.dw-dark .dw-list .dr-line+.dr-line{border-top:1px solid #1A1D22}
+.dw-dark .dw-list .dr-line time{color:#5E646E}
+.dw-dark .dw-list .dr-line:hover{background:#1A1D23;color:var(--ink)}
+.dw-dark .dw-list .dr-line.hit{background:#211D12}
+/* 正在播的那句：左边一条琥珀色竖线 + 字变亮，比整块高亮更不晃眼 */
+.dw-dark .dw-list .dr-line.on{background:#1E1B12;box-shadow:inset 3px 0 0 var(--accent);color:#FFF4D6}
+.dw-dark .dw-list .dr-line.on time{color:var(--accent)}
+.dw-dark .dr-tx rt{color:#7F8794}
+.dw-dark .dr-zh{color:#7E93AF}
+.dw-dark .dr-line.on .dr-zh{color:#B9C9DF}
+.dw-dark .dw-empty{color:#646A74}
 /* 日剧板块目录页：两张大卡片（台词本 / 看剧对照） */
 .dr-idx{max-width:760px;width:100%;margin:0 auto;box-sizing:border-box;padding:24px 16px 60px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
 .dr-card{display:block;color:var(--ink);text-decoration:none;padding:20px;border:2.5px solid var(--ink);border-radius:18px;background:var(--card);
@@ -13445,8 +13492,8 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre><ul><li><b>Docker 是什么</
 </div>
 </template>
 <template id="tpl-drama-watch">
-<!-- 看剧对照：视频和字幕都从自己电脑选，视频只在本页播放，不保存、不上传 -->
-<div class="bl" @dragover.prevent="over = true" @dragleave.self="over = false" @drop.prevent="onDrop">
+<!-- 看剧对照：视频和字幕都从自己电脑选，视频只在本页播放，不保存、不上传。dw-dark = 这一页固定用影院风黑底 -->
+<div class="bl dw-dark" @dragover.prevent="over = true" @dragleave.self="over = false" @drop.prevent="onDrop">
   <header class="bl-bar">
     <router-link to="/drama" class="bl-back" aria-label="回日剧">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 L5 8 L10 13"/></svg>日剧
@@ -28848,8 +28895,8 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.35";
-const UPDATED = "2026-12-02 19:30";
+const VERSION = "v3.36";
+const UPDATED = "2026-12-02 19:45";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
 // 激励语录：按"今年第几天"轮换，每天一句（都是自己写的短句）
@@ -30632,10 +30679,11 @@ const DramaWatch = {
     watch(ep, () => { active.value = -1; loopAt = -1; q.value = ""; if (vid.value) onTime(); });
     onMounted(async () => {
       window.addEventListener("keydown", onKey);
+      document.documentElement.classList.add("cinema");   // 整个网页底色也换成黑，避免边缘露出浅色
       try { store.value = await drGet(); } catch (e) {}
       if (!ep.value && eps.value.length) ep.value = eps.value[0].key;
     });
-    onUnmounted(() => { window.removeEventListener("keydown", onKey); if (src.value) URL.revokeObjectURL(src.value); });
+    onUnmounted(() => { window.removeEventListener("keydown", onKey); document.documentElement.classList.remove("cinema"); if (src.value) URL.revokeObjectURL(src.value); });
     return { ep, eps, lines, src, err, over, vid, list, vfile, sfile, active, loop, q, hc, hits, hitSet,
              pickVideo, pickSrt, onDrop, onErr, onTime, touched, seek, jumpLine, replay, nextHit, aid: drAid };
   },
