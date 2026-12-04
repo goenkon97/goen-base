@@ -516,6 +516,13 @@ html.cinema,html.cinema body{background:#0B0C0F!important;background-image:none!
 .dw-dark .dr-line.on .dr-zh{color:#B9C9DF}
 .dw-dark .dw-empty{color:#646A74}
 .dw-gen{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.dw-list .dr-line{position:relative;padding-right:40px}
+.dw-copy{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:7px;cursor:pointer;
+  border:1px solid #3A3F48;background:#1A1C21;color:#9AA0AA;font-size:15px;line-height:1;opacity:0;transition:opacity .15s}
+.dw-list .dr-line:hover .dw-copy,.dw-list .dr-line.on .dw-copy,.dw-copy:focus-visible,.dw-copy.ok{opacity:1}
+.dw-copy:hover{background:#262A31;color:var(--ink)}
+.dw-copy.ok{color:#7EE2B0;border-color:#3FAE7C}
+@media (hover:none){.dw-copy{opacity:.7}}   /* 手机、iPad 没有"鼠标悬停"，按钮一直显示 */
 .dw-cache{position:relative}
 .dw-cache-list{position:absolute;left:0;bottom:calc(100% + 6px);z-index:30;width:min(420px,86vw);max-height:50vh;overflow-y:auto;
   background:#15171C;border:1px solid #3A3F48;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.6);padding:4px}
@@ -13518,6 +13525,8 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre><ul><li><b>Docker 是什么</
         <div v-for="(l, i) in lines" :key="i" class="dr-line" :data-i="i" @click="seek(i)"
              :class="{ on: i === active, hit: hitSet.has(i) }">
           <time>{{ l.t }}</time><dr-text :x="l.x"></dr-text>
+          <!-- 复制这一句（.stop：点复制不会让视频跳到这句） -->
+          <button type="button" class="dw-copy" :class="{ ok: copied === i }" @click.stop="copyLine(i)" :aria-label="copied === i ? '已复制' : '复制这句台词'">{{ copied === i ? '✓' : '⧉' }}</button>
         </div>
       </div>
     </div>
@@ -28873,8 +28882,8 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.44";
-const UPDATED = "2026-12-02 23:50";
+const VERSION = "v3.45";
+const UPDATED = "2026-12-04 17:00";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
 // 激励语录：按"今年第几天"轮换，每天一句（都是自己写的短句）
@@ -30867,11 +30876,35 @@ const DramaWatch = {
     const nextHit = () => { const n = hits.value.length; if (!n) return; hc.value = (hc.value + 1) % n; center(hits.value[hc.value], true); };
 
     // ---- 快捷键（光标在搜索框里时不生效）----
+    // 快捷键。用"捕获阶段"监听（第三个参数 true）：键盘事件先到 window，再往下传到视频、按钮。
+    // 这样空格先被这里接住，再用 preventDefault 拦掉浏览器自带的处理——
+    // 否则焦点在视频上时，浏览器自己暂停一次、这里又播放一次；焦点在按钮上时，空格还会"点"一下按钮（比如「重听」又开始播）
     function onKey(e) {
-      if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || !vid.value) return;
+      if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.isComposing || !vid.value) return;   // 正在打字（含输入法）时不抢
       const k = e.key.toLowerCase();
-      if (k === " ") { e.preventDefault(); vid.value.paused ? vid.value.play() : vid.value.pause(); }
+      if (k === " ") {
+        e.preventDefault(); e.stopPropagation();          // 只让这里处理一次
+        if (e.repeat) return;                             // 按住不放会连发，只算第一下
+        vid.value.paused ? vid.value.play() : vid.value.pause();
+      }
       else if (k === "a") jumpLine(-1); else if (k === "d") jumpLine(1); else if (k === "s") replay();
+    }
+    // 按钮是在空格"松开"时才被点的，所以松开也要拦一下
+    function onKeyUp(e) {
+      if (e.key === " " && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && vid.value) e.preventDefault();
+    }
+
+    // ---- 复制一句台词 ----
+    const copied = ref(-1);           // 刚复制的是第几句（按钮短暂显示 ✓）
+    let copiedT = null;
+    async function copyLine(i) {
+      const x = lines.value[i]?.x; if (!x) return;
+      try { await navigator.clipboard.writeText(x); }
+      catch (err) {                    // 老浏览器 / 没权限：用隐藏输入框 + 复制命令兜底
+        const ta = document.createElement("textarea"); ta.value = x; ta.style.cssText = "position:fixed;opacity:0";
+        document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+      }
+      copied.value = i; clearTimeout(copiedT); copiedT = setTimeout(() => { copied.value = -1; }, 1200);
     }
 
     watch(ep, async () => {
@@ -30916,17 +30949,18 @@ const DramaWatch = {
     watch(showCache, (open) => { if (open) refreshUsage(); });   // 每次打开列表都重新算一遍
     const fmtDate = (t) => t ? new Date(t).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }) : "";
     onMounted(async () => {
-      window.addEventListener("keydown", onKey);
+      window.addEventListener("keydown", onKey, true);     // true = 捕获阶段，比视频、按钮先拿到
+      window.addEventListener("keyup", onKeyUp, true);
       document.documentElement.classList.add("cinema");   // 整个网页底色也换成黑，避免边缘露出浅色
       try { store.value = await drGet(); } catch (e) {}
       // 打开页面时不自动选任何台词：等你选视频（同名的会自动对上），或从「已缓存台词」里自己挑
       document.addEventListener("click", closeCache);
       drPurgeOldModels();                 // 打开页面时清掉以前留下的重复模型（之前版本的代码会多存一份）
     });
-    onUnmounted(() => { window.removeEventListener("keydown", onKey); document.removeEventListener("click", closeCache); document.documentElement.classList.remove("cinema"); if (src.value) URL.revokeObjectURL(src.value); stopGen(); });
+    onUnmounted(() => { window.removeEventListener("keydown", onKey, true); window.removeEventListener("keyup", onKeyUp, true); document.removeEventListener("click", closeCache); document.documentElement.classList.remove("cinema"); if (src.value) URL.revokeObjectURL(src.value); stopGen(); });
     return { ep, eps, lines, src, err, over, vid, list, vfile, sfile, active, loop, q, hc, hits, hitSet,
              pickVideo, pickSrt, onDrop, onErr, onTime, touched, seek, jumpLine, replay, nextHit, aid: drAid,
-             gen, autoGen, stopGen, exportSrt, ver, isDefault, checkUpd, doUpd, resetVer, showCache, useCache, delCache, fmtDate, fmtSize, usage, delModel, asrLang, onTgt, langs: DR_LANGS };
+             gen, autoGen, stopGen, exportSrt, ver, isDefault, checkUpd, doUpd, resetVer, showCache, useCache, delCache, fmtDate, fmtSize, usage, delModel, asrLang, onTgt, langs: DR_LANGS, copied, copyLine };
   },
 };
 
