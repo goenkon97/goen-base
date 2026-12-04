@@ -482,6 +482,8 @@ html.cinema,html.cinema body{background:#0B0C0F!important;background-image:none!
 .dw-dark .bl-title{color:var(--ink-soft);font-size:19px}
 /* 视频：去掉边框，四周留暗，像影院幕布 */
 .dw-dark .dw-video{border:0;border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+/* 去掉点视频后出现的蓝色焦点框（浏览器用它提示"键盘对着视频"）；快捷键照常能用 */
+.dw-video:focus,.dw-video:focus-visible{outline:none}
 .dw-dark .dw-drop{border:1.5px dashed #3A3F48;background:#111317}
 .dw-dark .dw-drop.over{background:#1E1A10;border-color:var(--accent)}
 /* 按钮：深灰底 + 细边；打开的开关用绿色细边 */
@@ -28882,8 +28884,8 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.45";
-const UPDATED = "2026-12-04 17:00";
+const VERSION = "v3.46";
+const UPDATED = "2026-12-04 17:05";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
 // 激励语录：按"今年第几天"轮换，每天一句（都是自己写的短句）
