@@ -29007,8 +29007,8 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.50";
-const UPDATED = "2026-12-05 10:10";
+const VERSION = "v3.51";
+const UPDATED = "2026-12-05 10:20";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
 // 激励语录：按"今年第几天"轮换，每天一句（都是自己写的短句）
@@ -31018,15 +31018,21 @@ const DramaWatch = {
       }
       return out;
     });
-    // 正在播的那句属于哪一段（还没播就看列表滑到哪了，先简单用第 0 段）
-    const curSeg = computed(() => active.value >= 0 ? Math.floor(lines.value[active.value].s / SEG) : -1);
+    // 亮哪一段：直接看视频现在播到第几分钟（不能看"当前句"——跳到 30:00 时那一刻常常没人说话，
+    // 当前句还是 29:52 那句，属于上一段，就会亮错）。没有视频时才退回看当前句
+    const curSeg = computed(() => {
+      if (src.value && pl.dur) return Math.min(Math.floor(pl.cur / SEG), Math.max(segs.value.length - 1, 0));
+      return active.value >= 0 ? Math.floor(lines.value[active.value].s / SEG) : -1;
+    });
     // 点分段：视频直接跳到这一段的开始时间（比如「30分」→ 30:00），播放状态不变（在播就接着播，暂停就停在那）；
     // 右边列表把那个时间正在说的那句滚到中间。还没选视频时，就只把列表滚到这一段第一句
     function goSeg(s) {
       const v = vid.value;
       if (v) {
         seekTime(s.i * SEG);                           // seekTime 会顺便更新"正在播第几句"
-        Vue.nextTick(() => center(active.value >= 0 ? active.value : s.first, true));   // force = true：马上滚过去，不管你刚才是不是在手动滑
+        touched();                                     // 告诉"自动滚到当前句"先让开 3 秒，不然它会在下面滚完后又把列表拉回上一段的那句
+        // 当前句还停在上一段（这一刻没人说话）时，就把这一段的第一句滚到中间，免得列表停在上一段
+        Vue.nextTick(() => center(active.value >= s.first ? active.value : s.first, true));   // force = true：马上滚过去，不管你刚才是不是在手动滑
         return;
       }
       const box = list.value; if (!box) return;
