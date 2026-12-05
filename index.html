@@ -504,7 +504,6 @@ html.cinema,html.cinema body{background:#0B0C0F!important;background-image:none!
 .dw-dark .dw-rtop{border-bottom:1px solid var(--dot)}
 .dw-dark .dr-search{border:1px solid #3A3F48;background:#1A1C21;color:var(--ink);border-radius:8px}
 .dw-dark .dr-search:focus{border-color:#5A606B;box-shadow:none}
-.dw-dark .dw-list{scrollbar-color:#3A3F48 transparent}
 .dw-dark .dw-list .dr-line{color:#A9AEB7;border-radius:8px}
 .dw-dark .dw-list .dr-line+.dr-line{border-top:1px solid #1A1D22}
 .dw-dark .dw-list .dr-line time{color:#5E646E}
@@ -591,6 +590,20 @@ html.cinema,html.cinema body{background:#0B0C0F!important;background-image:none!
 @media (max-width:820px){.dw-player{flex:none}.dw-player .dw-video{flex:none;height:auto;max-height:34vh;min-height:0}.dw-player.is-fs .dw-video{flex:1;max-height:none}.dw-dark .dw-now{display:none}
   .pb-seek{min-width:40px}.pb-time{min-width:0}.pb-rate{font-size:12px;padding:2px}}   /* 手机上台词列表就在视频正下方，不再重复显示大字；播放条挤一挤 */
 @media (max-width:420px){.pb-time+.pb-seek+.pb-time{display:none}}   /* 很窄的屏幕：藏掉总时长 */
+.dw-segs{display:flex;gap:5px;padding:6px 8px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--dot)}
+.dw-segs::-webkit-scrollbar{display:none}
+.dw-seg{flex:none;font:inherit;font-size:12px;line-height:1;padding:5px 9px;border-radius:999px;cursor:pointer;
+  color:rgba(233,230,223,.75);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
+.dw-seg:hover{background:rgba(255,255,255,.12);color:#fff}
+.dw-seg.on{background:rgba(242,193,78,.18);border-color:rgba(242,193,78,.55);color:#F2C14E}
+/* 台词列表外层 + 左边自己画的滚动条（一直显示、半透明、可以拖） */
+.dw-listwrap{position:relative;flex:1;min-height:0;display:flex}
+.dw-listwrap .dw-list{flex:1;padding-left:16px;scrollbar-width:none}   /* 系统滚动条藏起来，免得左右各一条 */
+.dw-listwrap .dw-list::-webkit-scrollbar{display:none}
+.dr-sb{position:absolute;left:3px;top:6px;bottom:6px;width:8px;z-index:2;cursor:pointer;touch-action:none}
+.dr-sb::before{content:"";position:absolute;left:2px;top:0;bottom:0;width:4px;border-radius:2px;background:rgba(255,255,255,.06)}
+.dr-sb i{position:absolute;left:1px;width:6px;border-radius:3px;background:rgba(255,255,255,.24);transition:background .15s}
+.dr-sb:hover i,.dr-sb:active i{background:rgba(242,193,78,.6)}
 .dw-cache{position:relative}
 .dw-cache-list{position:absolute;left:0;bottom:calc(100% + 6px);z-index:30;width:min(420px,86vw);max-height:50vh;overflow-y:auto;
   background:#15171C;border:1px solid #3A3F48;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.6);padding:4px}
@@ -13620,7 +13633,16 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre><ul><li><b>Docker 是什么</
         <span class="dr-count">{{ q.trim() ? (hits.length ? (hc + 1) + '/' + hits.length : '0') : '' }}</span>
       </div>
       <p v-if="aid.furiState || aid.zhState" class="dw-tip" style="padding:4px 10px">{{ aid.furiState }} {{ aid.zhState }}</p>
-      <div class="dw-list" ref="list" @wheel="touched" @touchmove="touched">
+      <!-- 时间分段：每 15 分钟一段，点一下台词列表就跳到那一段开头；正在播的那段亮起来 -->
+      <div v-if="segs.length > 1" class="dw-segs">
+        <button v-for="s in segs" :key="s.i" type="button" class="dw-seg" :class="{ on: s.i === curSeg }" @click="goSeg(s)">{{ s.label }}</button>
+      </div>
+      <!-- 列表外面包一层：左边贴一条自己画的半透明滚动条（系统滚动条在 Mac 上经常自动藏起来） -->
+      <div class="dw-listwrap">
+      <div class="dr-sb" v-show="sb.show" @pointerdown.prevent="sbDown" @pointermove="sbMove" @pointerup="sbUp" @pointercancel="sbUp">
+        <i :style="{ top: sb.top + '%', height: sb.h + '%' }"></i>
+      </div>
+      <div class="dw-list" ref="list" @wheel="touched" @touchmove="touched" @scroll="sbSync">
         <div v-if="!lines.length" class="dw-empty">
           {{ src ? '点左边「🤖 自动生成字幕」，或从「已缓存台词」里选一份' : (eps.length ? '先选视频，再从「已缓存台词」里选一份台词' : '先选视频，再自动生成字幕；也可以「+ 字幕」导入 .srt') }}
         </div>
@@ -13630,6 +13652,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre><ul><li><b>Docker 是什么</
           <!-- 复制这一句（.stop：点复制不会让视频跳到这句） -->
           <button type="button" class="dw-copy" :class="{ ok: copied === i }" @click.stop="copyLine(i)" :aria-label="copied === i ? '已复制' : '复制这句台词'">{{ copied === i ? '✓' : '⧉' }}</button>
         </div>
+      </div>
       </div>
     </div>
   </div>
@@ -28984,8 +29007,8 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.48";
-const UPDATED = "2026-12-05 09:50";
+const VERSION = "v3.49";
+const UPDATED = "2026-12-05 10:00";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
 // 激励语录：按"今年第几天"轮换，每天一句（都是自己写的短句）
@@ -30955,11 +30978,62 @@ const DramaWatch = {
     // ---- 自动滚：当前句保持在右边列表中间。你自己在滑列表的 3 秒内不抢 ----
     let userAt = 0;
     const touched = () => { userAt = Date.now(); };
+    // ---- 自己画的滚动条 ----
+    // show 列表长到能滑时才显示 / top 滑块离顶部百分之几 / h 滑块占整条的百分之几（= 能看到的部分占全部台词的比例）
+    const sb = reactive({ show: false, top: 0, h: 100 });
+    function sbSync() {
+      const b = list.value; if (!b) return;
+      const all = b.scrollHeight, see = b.clientHeight;
+      sb.show = all > see + 4;
+      sb.h = Math.max(6, see / all * 100);                              // 太长的列表滑块也不会小到看不见
+      sb.top = (all - see) > 0 ? b.scrollTop / (all - see) * (100 - sb.h) : 0;
+    }
+    // 拖动 / 点击滚动条：手指在条上的位置 → 列表滚到对应比例
+    let sbDrag = false;
+    function sbTo(e) {
+      const b = list.value, r = e.currentTarget.getBoundingClientRect(); if (!b) return;
+      const ratio = Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1);
+      touched(); b.scrollTop = ratio * (b.scrollHeight - b.clientHeight);
+    }
+    const sbDown = (e) => { sbDrag = true; e.currentTarget.setPointerCapture?.(e.pointerId); sbTo(e); };
+    const sbMove = (e) => { if (sbDrag) sbTo(e); };
+    const sbUp = () => { sbDrag = false; };
+    // 台词换了、窗口大小变了，滑块都要重新算
+    watch(lines, () => Vue.nextTick(sbSync));
+    let sbRO = null;
+    onMounted(() => { if (window.ResizeObserver) { sbRO = new ResizeObserver(sbSync); Vue.nextTick(() => list.value && sbRO.observe(list.value)); } });
+    onUnmounted(() => sbRO?.disconnect());
+
+    // ---- 时间分段（每 15 分钟一段）----
+    const SEG = 15 * 60;              // 一段多少秒
+    // 按最后一句的时间算一共几段；每段记下"这段第一句是第几句"，跳的时候用
+    const segs = computed(() => {
+      const L = lines.value; if (!L.length) return [];
+      const n = Math.floor(L[L.length - 1].s / SEG) + 1, out = []; let k = 0;
+      for (let i = 0; i < n; i++) {
+        while (k < L.length && L[k].s < i * SEG) k++;           // 找到这一段开始后的第一句
+        if (k >= L.length) break;
+        const m = i * 15;               // 这段从第几分钟开始
+        out.push({ i, first: k, label: i === 0 ? "开头" : m < 60 ? m + "分" : Math.floor(m / 60) + "时" + (m % 60 ? m % 60 + "分" : "") });
+      }
+      return out;
+    });
+    // 正在播的那句属于哪一段（还没播就看列表滑到哪了，先简单用第 0 段）
+    const curSeg = computed(() => active.value >= 0 ? Math.floor(lines.value[active.value].s / SEG) : -1);
+    // 点分段：只滚动右边的列表，不动视频；顺便告诉自动滚动"我自己在看别处"，3 秒内别把列表拉回去
+    function goSeg(s) {
+      const box = list.value; if (!box) return;
+      const el = box.querySelector(`[data-i="${s.first}"]`); if (!el) return;
+      touched();
+      box.scrollTo({ top: box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top - 6 });   // 这句离列表顶部多远，就往下滚多少
+    }
+
     function center(i, force) {
       const box = list.value; if (!box || i < 0) return;
       if (!force && Date.now() - userAt < 3000) return;
       const el = box.querySelector(`[data-i="${i}"]`); if (!el) return;
-      box.scrollTo({ top: el.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2 });   // 只滚列表，不滚整页
+      const off = el.getBoundingClientRect().top - box.getBoundingClientRect().top;   // 这句现在离列表顶部多远（用屏幕上的实际位置算，比 offsetTop 准）
+      box.scrollTo({ top: box.scrollTop + off - box.clientHeight / 2 + el.offsetHeight / 2 });   // 只滚列表，不滚整页
     }
     watch(active, (i) => Vue.nextTick(() => center(i)));
 
@@ -31105,7 +31179,7 @@ const DramaWatch = {
     return { ep, eps, lines, src, err, over, vid, list, vfile, sfile, active, loop, q, hc, hits, hitSet,
              pickVideo, pickSrt, onDrop, onErr, onTime, touched, seek, jumpLine, replay, nextHit, aid: drAid,
              gen, autoGen, stopGen, exportSrt, ver, isDefault, checkUpd, doUpd, resetVer, showCache, useCache, delCache, fmtDate, fmtSize, usage, delModel, asrLang, onTgt, langs: DR_LANGS, copied, copyLine,
-             player, pl, fmtT, togglePlay, seekTime, syncVol, setVol, toggleMute, setRate, toggleFs, showSub };
+             player, pl, fmtT, togglePlay, seekTime, syncVol, setVol, toggleMute, setRate, toggleFs, showSub, segs, curSeg, goSeg, sb, sbSync, sbDown, sbMove, sbUp };
   },
 };
 
