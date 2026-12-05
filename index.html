@@ -525,6 +525,37 @@ html.cinema,html.cinema body{background:#0B0C0F!important;background-image:none!
 .dw-copy:hover{background:#262A31;color:var(--ink)}
 .dw-copy.ok{color:#7EE2B0;border-color:#3FAE7C}
 @media (hover:none){.dw-copy{opacity:.7}}   /* 手机、iPad 没有"鼠标悬停"，按钮一直显示 */
+.dw-player{position:relative;display:flex;flex-direction:column;gap:8px;min-height:0}
+.dw-player .dw-video{cursor:pointer;max-height:calc(100dvh - var(--bar-h) - 300px);min-height:180px;object-fit:contain}
+/* 播放条：一行排开，黑底细线 */
+.dw-pbar{display:flex;align-items:center;gap:10px;padding:6px 10px;background:#111317;border:1px solid #262A31;border-radius:10px}
+.pb-btn{flex:none;width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:8px;background:none;color:var(--ink);cursor:pointer}
+.pb-btn:hover{background:#22252C}
+.pb-btn:focus{outline:none}.pb-btn:focus-visible{box-shadow:0 0 0 2px #5A606B}   /* 鼠标点完不留白框；用 Tab 键切换时才显示 */
+.pb-btn svg{width:20px;height:20px;fill:currentColor}
+.pb-time{flex:none;font:12px/1 ui-monospace,Menlo,monospace;color:var(--ink-soft);font-variant-numeric:tabular-nums;min-width:38px;text-align:center}
+/* 进度条 / 音量条：自己画轨道，已播放部分用琥珀色（--p = 百分比） */
+.pb-seek,.pb-vol{-webkit-appearance:none;appearance:none;height:16px;background:transparent;cursor:pointer;margin:0}
+.pb-seek{flex:1;min-width:60px}
+.pb-vol{flex:0 0 72px}
+.pb-seek::-webkit-slider-runnable-track,.pb-vol::-webkit-slider-runnable-track{height:4px;border-radius:2px;
+  background:linear-gradient(to right,var(--accent,#F2C14E) var(--p),#33373F var(--p))}
+.pb-seek::-moz-range-track,.pb-vol::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--accent,#F2C14E) var(--p),#33373F var(--p))}
+.pb-seek::-webkit-slider-thumb,.pb-vol::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-4px;border-radius:50%;background:#fff;border:0}
+.pb-seek::-moz-range-thumb,.pb-vol::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#fff;border:0}
+.pb-seek:focus,.pb-vol:focus{outline:none}
+.pb-rate{flex:none;font:inherit;font-size:13px;color:var(--ink);background:#1A1C21;border:1px solid #3A3F48;border-radius:7px;padding:3px 4px;cursor:pointer}
+/* 全屏：播放器铺满，视频居中，当前台词浮在画面底部，播放条贴底 */
+.dw-player.is-fs{background:#000;padding:0;gap:0;justify-content:center}
+.dw-player.is-fs .dw-video{flex:1;max-height:none;min-height:0;width:100%;border-radius:0;box-shadow:none}
+.dw-player.is-fs .dw-pbar{border-radius:0;border:0;border-top:1px solid #262A31;background:#0B0C0F}
+.dw-fs-sub{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);max-width:86%;padding:8px 18px;border-radius:10px;
+  background:rgba(0,0,0,.72);color:#fff;text-align:center;pointer-events:none}
+.dw-fs-sub .dr-tx{font-size:clamp(20px,2.6vw,34px);line-height:1.6}
+.dw-fs-sub rt{color:#C7CDD6}
+.dw-fs-sub .dr-zh{color:#B9C9DF;font-size:.6em}
+@media (max-width:560px){.dw-dark .bl-title{display:none}}   /* 手机上标题让位给两个下拉框 */
+@media (max-width:820px){.dw-player .dw-video{max-height:34vh;min-height:0}.pb-vol{display:none}.dw-pbar{gap:6px;padding:4px 6px}}
 .dw-cache{position:relative}
 .dw-cache-list{position:absolute;left:0;bottom:calc(100% + 6px);z-index:30;width:min(420px,86vw);max-height:50vh;overflow-y:auto;
   background:#15171C;border:1px solid #3A3F48;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.6);padding:4px}
@@ -13458,7 +13489,39 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre><ul><li><b>Docker 是什么</
   <div class="dw">
     <!-- 左边：视频 + 控制条 + 当前这句大字 -->
     <div class="dw-left">
-      <video v-if="src" ref="vid" class="dw-video" :src="src" controls playsinline @timeupdate="onTime" @error="onErr"></video>
+      <!-- 播放器：视频 + 自己做的播放条。全屏时整个这一块铺满屏幕（播放条、当前台词一起带过去） -->
+      <div v-if="src" ref="player" class="dw-player" :class="{ 'is-fs': pl.fs }">   <!-- 别用 fs 这个名字：全栈笔记页的样式已经叫 .fs，会撞 -->
+        <!-- 不要 controls：视频框里什么都不显示；点画面 = 播放/暂停 -->
+        <video ref="vid" class="dw-video" :src="src" playsinline @click="togglePlay"
+               @timeupdate="onTime" @error="onErr" @play="pl.playing = true" @pause="pl.playing = false"
+               @loadedmetadata="pl.dur = vid.duration || 0" @volumechange="syncVol" @ratechange="pl.rate = vid.playbackRate"></video>
+        <!-- 全屏时在画面底部显示当前这句（平时它在播放器下面） -->
+        <div v-if="pl.fs && active >= 0" class="dw-fs-sub"><dr-text :key="active" :x="lines[active].x"></dr-text></div>
+        <div class="dw-pbar">
+          <button class="pb-btn" type="button" @click="togglePlay" :aria-label="pl.playing ? '暂停' : '播放'" title="空格">
+            <svg v-if="pl.playing" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+            <svg v-else viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+          </button>
+          <span class="pb-time">{{ fmtT(pl.cur) }}</span>
+          <!-- 进度条：拖动或点击跳到那个时间；黄色部分是已经播过的 -->
+          <input class="pb-seek" type="range" min="0" :max="pl.dur || 0" step="0.1" :value="pl.cur"
+                 :style="{ '--p': (pl.dur ? pl.cur / pl.dur * 100 : 0) + '%' }" @input="seekTime(+$event.target.value)" aria-label="进度">
+          <span class="pb-time">{{ fmtT(pl.dur) }}</span>
+          <button class="pb-btn" type="button" @click="toggleMute" :aria-label="pl.muted || !pl.vol ? '取消静音' : '静音'">
+            <svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path v-if="!(pl.muted || !pl.vol)" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path v-else d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <input class="pb-vol" type="range" min="0" max="1" step="0.05" :value="pl.muted ? 0 : pl.vol"
+                 :style="{ '--p': (pl.muted ? 0 : pl.vol * 100) + '%' }" @input="setVol(+$event.target.value)" aria-label="音量">
+          <!-- 倍速：学语言时慢放很有用 -->
+          <select class="pb-rate" :value="pl.rate" @change="setRate(+$event.target.value)" aria-label="播放速度">
+            <option v-for="r in [0.5, 0.75, 0.9, 1, 1.25, 1.5, 2]" :key="r" :value="r">{{ r }}×</option>
+          </select>
+          <button class="pb-btn" type="button" @click="toggleFs" :aria-label="pl.fs ? '退出全屏' : '全屏'" title="F">
+            <svg v-if="!pl.fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+          </button>
+        </div>
+      </div>
       <div v-else class="dw-drop" :class="{ over }">
         <p style="font-size:16px;color:var(--ink)">选一集视频（mp4 / mkv），或者拖到这里</p>
         <p>视频只在这个页面里播放，不会上传，也不会保存</p>
@@ -13468,9 +13531,9 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre><ul><li><b>Docker 是什么</
       <div class="dw-ctl">
         <button class="dr-btn" type="button" @click="vfile.click()">换视频</button>
         <button class="dr-btn" type="button" @click="sfile.click()">+ 字幕</button>
-        <button class="dr-btn" type="button" :disabled="!src" @click="jumpLine(-1)" title="快捷键 A">◀ 上一句</button>
+        <button class="dr-btn" type="button" :disabled="!src" @click="jumpLine(-1)" title="快捷键 ← 或 A">◀ 上一句</button>
         <button class="dr-btn" type="button" :disabled="!src" @click="replay" title="快捷键 S">↺ 重听</button>
-        <button class="dr-btn" type="button" :disabled="!src" @click="jumpLine(1)" title="快捷键 D">下一句 ▶</button>
+        <button class="dr-btn" type="button" :disabled="!src" @click="jumpLine(1)" title="快捷键 → 或 D">下一句 ▶</button>
         <label><input type="checkbox" v-model="loop"> 单句循环</label>
         <!-- 已缓存台词：浏览器里存过的所有台词，点开自己选 -->
         <div class="dw-cache">
@@ -13510,7 +13573,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre><ul><li><b>Docker 是什么</
         <p v-if="gen.note" class="dw-tip" style="width:100%;color:var(--accent)">{{ gen.note }}</p>
       </div>
       <div class="dw-now"><dr-text v-if="active >= 0" :key="active" :x="lines[active].x"></dr-text></div>
-      <p class="dw-tip">快捷键：空格 播放/暂停 · A 上一句 · S 重听 · D 下一句</p>
+      <p class="dw-tip">快捷键：空格 播放/暂停 · ← 上一句 · → 下一句 · S 重听 · F 全屏</p>
     </div>
     <!-- 右边：台词列表，跟着视频高亮、自动滚；点哪句跳哪句 -->
     <div class="dw-right">
@@ -28884,8 +28947,8 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.46";
-const UPDATED = "2026-12-04 17:05";
+const VERSION = "v3.47";
+const UPDATED = "2026-12-05 09:40";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
 // 激励语录：按"今年第几天"轮换，每天一句（都是自己写的短句）
@@ -30622,6 +30685,9 @@ async function drPickModel() {
 // ===================== 页面组件：边看边对照（/drama/watch）=====================
 // 思路：视频文件用 URL.createObjectURL 变成一个"本地临时网址"交给 <video> 播放，文件始终在你电脑里。
 // 视频每走一点（timeupdate，大约一秒 4 次），就找"开始时间 ≤ 当前时间"的最后一句，那就是正在说的那句。
+// 焦点是不是在"打字的地方"：搜索框、下拉框、多行文本里按键要留给它们；进度条、音量条、勾选框不算打字
+const drTyping = (el) => el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable ||
+  (el.tagName === "INPUT" && !["range", "checkbox", "radio", "button"].includes(el.type));
 const DramaWatch = {
   template: "#tpl-drama-watch",
   setup() {
@@ -30840,6 +30906,7 @@ const DramaWatch = {
     let loopAt = -1;                  // 单句循环时，正在循环的是哪一句
     function onTime() {
       const v = vid.value; if (!v) return;
+      pl.cur = v.currentTime;            // 播放条上的进度和时间
       if (loop.value && loopAt >= 0 && lines.value[loopAt + 1] && v.currentTime >= lines.value[loopAt + 1].s - 0.05) {
         v.currentTime = lines.value[loopAt].s;   // 播到下一句开头就跳回这一句开头
         return;
@@ -30882,8 +30949,16 @@ const DramaWatch = {
     // 这样空格先被这里接住，再用 preventDefault 拦掉浏览器自带的处理——
     // 否则焦点在视频上时，浏览器自己暂停一次、这里又播放一次；焦点在按钮上时，空格还会"点"一下按钮（比如「重听」又开始播）
     function onKey(e) {
-      if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.isComposing || !vid.value) return;   // 正在打字（含输入法）时不抢
+      if (drTyping(e.target) || e.isComposing || !vid.value) return;   // 正在打字（含输入法）时不抢
       const k = e.key.toLowerCase();
+      // ← → = 上一句 / 下一句（没有台词时就是后退 / 前进 5 秒）。拦掉浏览器默认的"滚动页面 / 拖进度条"
+      if (k === "arrowleft" || k === "arrowright") {
+        e.preventDefault(); e.stopPropagation();
+        const d = k === "arrowleft" ? -1 : 1;
+        if (lines.value.length) jumpLine(d); else seekTime(Math.min(Math.max(vid.value.currentTime + d * 5, 0), pl.dur || 0));
+        return;
+      }
+      if (k === "f" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); toggleFs(); return; }
       if (k === " ") {
         e.preventDefault(); e.stopPropagation();          // 只让这里处理一次
         if (e.repeat) return;                             // 按住不放会连发，只算第一下
@@ -30893,8 +30968,33 @@ const DramaWatch = {
     }
     // 按钮是在空格"松开"时才被点的，所以松开也要拦一下
     function onKeyUp(e) {
-      if (e.key === " " && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && vid.value) e.preventDefault();
+      if (e.key === " " && !drTyping(e.target) && vid.value) e.preventDefault();
     }
+
+    // ---- 自己做的播放条 ----
+    const player = ref(null);         // 包着视频和播放条的那一块（全屏就是让它铺满屏幕）
+    // playing 是否在播 / cur 当前秒数 / dur 总长 / vol 音量 0~1 / muted 静音 / rate 倍速 / fs 是否全屏
+    const pl = reactive({ playing: false, cur: 0, dur: 0, vol: 1, muted: false, rate: 1, fs: false });
+    const fmtT = (s) => { s = Math.max(0, Math.floor(s || 0)); const hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60;
+      return (hh ? hh + ":" + String(mm).padStart(2, "0") : mm) + ":" + String(ss).padStart(2, "0"); };   // 95 秒 → "1:35"；一小时以上 → "1:02:05"
+    const togglePlay = () => { const v = vid.value; if (v) v.paused ? v.play().catch(() => {}) : v.pause(); };
+    const seekTime = (t) => { const v = vid.value; if (!v) return; v.currentTime = t; pl.cur = t; onTime(); };
+    const syncVol = () => { const v = vid.value; if (v) { pl.vol = v.volume; pl.muted = v.muted; } };
+    const setVol = (x) => { const v = vid.value; if (!v) return; v.volume = x; v.muted = x === 0; };
+    const toggleMute = () => { const v = vid.value; if (!v) return; if (v.muted || !v.volume) { v.muted = false; if (!v.volume) v.volume = 0.6; } else v.muted = true; };
+    const setRate = (r) => { const v = vid.value; if (v) v.playbackRate = r; };
+    // 全屏：让"播放器这一块"铺满屏幕，所以播放条和当前台词也在。
+    // iPhone 不支持把普通区块全屏，只能退回浏览器自带的视频全屏（那时会出现系统自己的播放控件）
+    function toggleFs() {
+      const el = player.value, v = vid.value; if (!el) return;
+      if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      else if (v?.webkitEnterFullscreen) v.webkitEnterFullscreen();
+    }
+    const onFsChange = () => { pl.fs = !!(document.fullscreenElement || document.webkitFullscreenElement); };
+    // 换了视频：播放条归零
+    watch(src, () => { Object.assign(pl, { playing: false, cur: 0, dur: 0 }); });
 
     // ---- 复制一句台词 ----
     const copied = ref(-1);           // 刚复制的是第几句（按钮短暂显示 ✓）
@@ -30953,16 +31053,18 @@ const DramaWatch = {
     onMounted(async () => {
       window.addEventListener("keydown", onKey, true);     // true = 捕获阶段，比视频、按钮先拿到
       window.addEventListener("keyup", onKeyUp, true);
+      document.addEventListener("fullscreenchange", onFsChange); document.addEventListener("webkitfullscreenchange", onFsChange);
       document.documentElement.classList.add("cinema");   // 整个网页底色也换成黑，避免边缘露出浅色
       try { store.value = await drGet(); } catch (e) {}
       // 打开页面时不自动选任何台词：等你选视频（同名的会自动对上），或从「已缓存台词」里自己挑
       document.addEventListener("click", closeCache);
       drPurgeOldModels();                 // 打开页面时清掉以前留下的重复模型（之前版本的代码会多存一份）
     });
-    onUnmounted(() => { window.removeEventListener("keydown", onKey, true); window.removeEventListener("keyup", onKeyUp, true); document.removeEventListener("click", closeCache); document.documentElement.classList.remove("cinema"); if (src.value) URL.revokeObjectURL(src.value); stopGen(); });
+    onUnmounted(() => { window.removeEventListener("keydown", onKey, true); window.removeEventListener("keyup", onKeyUp, true); document.removeEventListener("fullscreenchange", onFsChange); document.removeEventListener("webkitfullscreenchange", onFsChange); document.removeEventListener("click", closeCache); document.documentElement.classList.remove("cinema"); if (src.value) URL.revokeObjectURL(src.value); stopGen(); });
     return { ep, eps, lines, src, err, over, vid, list, vfile, sfile, active, loop, q, hc, hits, hitSet,
              pickVideo, pickSrt, onDrop, onErr, onTime, touched, seek, jumpLine, replay, nextHit, aid: drAid,
-             gen, autoGen, stopGen, exportSrt, ver, isDefault, checkUpd, doUpd, resetVer, showCache, useCache, delCache, fmtDate, fmtSize, usage, delModel, asrLang, onTgt, langs: DR_LANGS, copied, copyLine };
+             gen, autoGen, stopGen, exportSrt, ver, isDefault, checkUpd, doUpd, resetVer, showCache, useCache, delCache, fmtDate, fmtSize, usage, delModel, asrLang, onTgt, langs: DR_LANGS, copied, copyLine,
+             player, pl, fmtT, togglePlay, seekTime, syncVol, setVol, toggleMute, setRate, toggleFs };
   },
 };
 
