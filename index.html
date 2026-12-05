@@ -29007,8 +29007,8 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.49";
-const UPDATED = "2026-12-05 10:00";
+const VERSION = "v3.50";
+const UPDATED = "2026-12-05 10:10";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
 // 激励语录：按"今年第几天"轮换，每天一句（都是自己写的短句）
@@ -31020,8 +31020,15 @@ const DramaWatch = {
     });
     // 正在播的那句属于哪一段（还没播就看列表滑到哪了，先简单用第 0 段）
     const curSeg = computed(() => active.value >= 0 ? Math.floor(lines.value[active.value].s / SEG) : -1);
-    // 点分段：只滚动右边的列表，不动视频；顺便告诉自动滚动"我自己在看别处"，3 秒内别把列表拉回去
+    // 点分段：视频直接跳到这一段的开始时间（比如「30分」→ 30:00），播放状态不变（在播就接着播，暂停就停在那）；
+    // 右边列表把那个时间正在说的那句滚到中间。还没选视频时，就只把列表滚到这一段第一句
     function goSeg(s) {
+      const v = vid.value;
+      if (v) {
+        seekTime(s.i * SEG);                           // seekTime 会顺便更新"正在播第几句"
+        Vue.nextTick(() => center(active.value >= 0 ? active.value : s.first, true));   // force = true：马上滚过去，不管你刚才是不是在手动滑
+        return;
+      }
       const box = list.value; if (!box) return;
       const el = box.querySelector(`[data-i="${s.first}"]`); if (!el) return;
       touched();
