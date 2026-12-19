@@ -477,6 +477,7 @@ html.cinema,html.cinema body{background:#0B0C0F!important;background-image:none!
   --accent:#F2C14E;            /* 强调色：琥珀黄，用在"正在播的那句" */
   background:#0B0C0F;color:var(--ink);color-scheme:dark;min-height:100dvh}
 .dw-dark .bl-bar{background:#0B0C0F;border-bottom:1px solid var(--dot)}
+.pub-only .bl-back{display:none!important} /* 公开访问字幕页时，藏起「回基地」按钮 */
 .dw-dark .bl-back{border:1px solid #3A3F48;background:transparent;color:var(--ink-soft)}
 .dw-dark .bl-back:hover{color:var(--ink);border-color:#5A606B}
 .dw-dark .bl-title{color:var(--ink-soft);font-size:19px}
@@ -29058,7 +29059,7 @@ const ToTop = {
 // ===================== 版本号 =====================
 // 每次改完准备发布，就改这两行：VERSION 往上加一，UPDATED 写当时的时间。
 // 首页左上角 GK 旁边会显示它们，这样打开网站一眼就知道是不是最新版
-const VERSION = "v3.53";
+const VERSION = "v3.54";
 const UPDATED = "2026-12-07 15:40";
 const { createRouter, createWebHashHistory, createMemoryHistory } = VueRouter;
 
@@ -31446,7 +31447,22 @@ async function sha256(text) {
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
 function isUnlocked() { try { return localStorage.getItem(LOCK_KEY) === LOCK_HASH; } catch (e) { return false; } }
+// ===== 字幕工具公开访问（v3.54）=====
+// 「看剧 + 自动生成字幕」这一页（#/drama）要放到简历里给别人看，所以不用密码也能打开。
+// 规则：没解锁的人只能看这一页——路由守卫把其他网址都送回 /drama，左上角「基地」返回按钮也藏起来。
+// 网址是 hash 模式（# 后面那段），所以判断 location.hash 就知道对方想打开哪一页。
+const PUBLIC_PATH = "/drama";
+function wantsPublicPage() {
+  // location.hash 例："#/drama" 或 "#/drama?x=1"；去掉开头的 # 和 ? 后面的参数，只比路径
+  return location.hash.replace(/^#/, "").split("?")[0] === PUBLIC_PATH;
+}
 if (isUnlocked()) {
+  startApp();
+} else if (wantsPublicPage()) {
+  // 给 <html> 加一个 class，CSS 里用它把「回基地」按钮藏起来（没密码的人点了也进不去）
+  document.documentElement.classList.add("pub-only");
+  // 路由守卫：每次换页面之前先问一下——没解锁又不是去 /drama，就改送 /drama
+  router.beforeEach((to) => (to.path === PUBLIC_PATH ? true : PUBLIC_PATH));
   startApp();
 } else {
   const gate = document.getElementById("lock-gate");
